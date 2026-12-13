@@ -116,7 +116,7 @@ trait ManagesVisits
             ->modalHeading(fn (Visit $record): string => $this->visitHeading($record))
             ->modalDescription(fn (Visit $record): string => $record->summary())
             ->modalSubmitActionLabel('Išsaugoti')
-            ->modalCancelAction(fn (Action $action): Action => $this->confirmVisitClose($action))
+            ->modalCancelAction(false)
             ->modalWidth(Width::SixExtraLarge)
             ->model(Visit::class)
             ->record(fn (array $arguments): Visit => Visit::query()->forCurrentUser()->findOrFail($arguments['visit'] ?? 0))
@@ -132,6 +132,7 @@ trait ManagesVisits
                     ->action(function (Visit $record): void {
                         $this->reloadVisitForm($record);
                     }),
+                $this->deleteVisitFooterAction(),
             ])
             ->schema($this->visitSchema())
             ->action(function (array $data, Visit $record, Action $action): void {
@@ -276,6 +277,29 @@ trait ManagesVisits
                     $visit->update(['arrived' => $next]);
                     $this->dispatch('calendar-refresh');
                 }
+            });
+    }
+
+    protected function deleteVisitFooterAction(): Action
+    {
+        return Action::make('deleteVisit')
+            ->label('Trinti')
+            ->icon('heroicon-o-trash')
+            ->color('gray')
+            ->requiresConfirmation()
+            ->modalHeading('Ištrinti vizitą?')
+            ->modalDescription(fn (Visit $record): string => $record->summary())
+            ->modalSubmitActionLabel('Trinti')
+            ->modalCancelActionLabel('Grįžti')
+            ->cancelParentActions()
+            ->action(function (Visit $record): void {
+                $record->delete();
+                $this->afterVisitSaved();
+
+                Notification::make()
+                    ->title('Vizitas ištrintas')
+                    ->success()
+                    ->send();
             });
     }
 

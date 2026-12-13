@@ -345,6 +345,30 @@ class CalendarTest extends TestCase
         $this->assertSame(CustomerInformed::SmsSent, $visit->customer_informed);
     }
 
+    public function test_a_visit_is_deleted_from_its_window_after_confirmation(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $doctor = User::factory()->create(['roles' => [UserRole::Doctor]]);
+        $cabinet = User::factory()->create(['roles' => [UserRole::Room]]);
+        $customer = Customer::query()->create(['name' => 'Simonas', 'surname' => 'Stankaitis']);
+        $type = VisitType::query()->create(['name' => 'Plombavimas', 'color' => '#bd2f97', 'default_time' => 45]);
+        $visit = $this->visit($admin, $doctor, $cabinet, $customer, $type, '2026-11-17 08:30:00', '2026-11-17 09:15:00');
+
+        $this->actingAs($admin);
+
+        Livewire::test(Calendar::class)
+            ->mountAction('editVisit', ['visit' => $visit->id])
+            ->assertMountedActionModalSee('Trinti')
+            ->assertMountedActionModalDontSee('Cancel')
+            ->mountAction('deleteVisit')
+            ->assertMountedActionModalSee('Ištrinti vizitą?')
+            ->callMountedAction()
+            ->assertNotified('Vizitas ištrintas')
+            ->assertDispatched('calendar-refresh');
+
+        $this->assertSoftDeleted($visit);
+    }
+
     public function test_a_day_note_can_be_added_and_counted(): void
     {
         $admin = User::factory()->create([
