@@ -1,0 +1,7 @@
+{
+    "Reset Password Notification": "Slaptažodžio atkūrimas",
+    "You are receiving this email because we received a password reset request for your account.": "Gavote šį laišką, nes gavome prašymą atkurti jūsų paskyros slaptažodį.",
+    "Reset Password": "Atkurti slaptažodį",
+    "This password reset link will expire in :count minutes.": "Ši nuoroda galios :count min.",
+    "If you did not request a password reset, no further action is required.": "Jei slaptažodžio atkurti neprašėte, nieko daryti nereikia."
+}

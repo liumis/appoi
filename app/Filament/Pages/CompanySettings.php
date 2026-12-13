@@ -1,0 +1,209 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Filament\Concerns\AuthorizesArea;
+use App\Models\CompanySetting;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use UnitEnum;
+
+class CompanySettings extends Page
+{
+    use AuthorizesArea;
+
+    protected static function accessArea(): string
+    {
+        return 'settings';
+    }
+
+    protected static ?string $slug = 'settings';
+
+    protected static ?string $title = 'Nustatymai';
+
+    protected static ?string $navigationLabel = 'Nustatymai';
+
+    protected static string|UnitEnum|null $navigationGroup = 'Sistema';
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCog6Tooth;
+
+    protected static ?int $navigationSort = 3;
+
+    /**
+     * @var array<string, mixed>
+     */
+    public array $data = [];
+
+    public function mount(): void
+    {
+        $setting = CompanySetting::query()->first();
+
+        $this->form->fill([
+            'name' => $setting->name ?? 'UAB "Dantida"',
+            'jar' => $setting->jar ?? '144977842',
+            'organization_id' => $setting->organization_id ?? '1000101345',
+            'ipr_reception_id' => $setting->ipr_reception_id ?? '33592',
+            'specialty_codes' => $setting->specialty_codes ?? '2261',
+            'environment' => $setting->environment ?? 'production',
+            'espbi_enabled' => $setting->espbi_enabled ?? true,
+            'private_key' => null,
+            'mail_from_address' => $setting->mail_from_address ?? null,
+            'mail_from_name' => $setting->mail_from_name ?? null,
+            'resend_api_key' => null,
+        ]);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Section::make('Paštas')
+                    ->description('2FA kodai ir slaptažodžio priminimai siunčiami per Resend. Siuntėjo adresas turi priklausyti Resend patvirtintam domenui.')
+                    ->schema([
+                        TextInput::make('mail_from_address')
+                            ->label('Siuntėjo el. paštas')
+                            ->email()
+                            ->maxLength(255)
+                            ->required(fn (Get $get): bool => filled($get('resend_api_key')) || filled(CompanySetting::query()->value('resend_api_key'))),
+
+                        TextInput::make('mail_from_name')
+                            ->label('Siuntėjo vardas')
+                            ->maxLength(255),
+
+                        TextInput::make('resend_api_key')
+                            ->label('Resend API raktas')
+                            ->password()
+                            ->revealable()
+                            ->maxLength(255)
+                            ->columnSpanFull()
+                            ->placeholder(fn (): string => filled(CompanySetting::query()->value('resend_api_key')) ? 'Raktas išsaugotas' : '')
+                            ->helperText('Raktas iš resend.com, skiltis API Keys. Tuščias laukas palieka jau išsaugotą raktą. Kol rakto nėra, laiškai lieka vietiniame žurnale.'),
+                    ])
+                    ->columns(2),
+
+                Section::make('e.sveikata')
+                    ->schema([
+                        Toggle::make('espbi_enabled')
+                            ->label('ESPBI įjungta')
+                            ->helperText('Išjungus dingsta atvykimai, dokumentai, pasirašymas, šablonai ir klasifikatoriai. Vizitų registracija lieka.'),
+                    ]),
+
+                Section::make('Įmonė')
+                    ->schema([
+                        TextInput::make('name')
+                            ->label('Pavadinimas')
+                            ->required()
+                            ->maxLength(255),
+
+                        TextInput::make('jar')
+                            ->label('JAR kodas')
+                            ->required()
+                            ->maxLength(20)
+                            ->helperText('ESPBI oauth_consumer_key.'),
+
+                        TextInput::make('organization_id')
+                            ->label('ESPBI organizacijos ID')
+                            ->required()
+                            ->maxLength(20)
+                            ->helperText('Gamyboje 1000101345, mokymuose 1000141149.'),
+
+                        TextInput::make('ipr_reception_id')
+                            ->label('IPR registratūros ID')
+                            ->maxLength(20),
+
+                        TextInput::make('specialty_codes')
+                            ->label('Specialybės kodas')
+                            ->required()
+                            ->maxLength(255)
+                            ->helperText('LPK kodas. Siuntimų tipai iš ESPBI imami tik šiai šakai. Odontologams 2261. Keli kodai atskiriami kableliu.'),
+                    ])
+                    ->columns(2),
+
+                Section::make('Prisijungimas')
+                    ->schema([
+                        Select::make('environment')
+                            ->label('Aplinka')
+                            ->options([
+                                'production' => 'Gamyba',
+                                'training' => 'Mokymai',
+                                'pub' => 'PUB',
+                            ])
+                            ->required()
+                            ->native(false),
+
+                        Textarea::make('private_key')
+                            ->label('Privatus raktas')
+                            ->rows(8)
+                            ->columnSpanFull()
+                            ->helperText('PEM raktas ESPBI užklausoms pasirašyti. Tuščias laukas palieka jau išsaugotą raktą.')
+                            ->rule('regex:/BEGIN (?:RSA |EC )?PRIVATE KEY/'),
+                    ])
+                    ->columns(2),
+            ])
+            ->statePath('data');
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Form::make([
+                    EmbeddedSchema::make('form'),
+                ])
+                    ->id('settings-form')
+                    ->livewireSubmitHandler('save')
+                    ->footer([
+                        Actions::make([
+                            Action::make('save')
+                                ->label('Išsaugoti')
+                                ->submit('save'),
+                        ]),
+                    ]),
+            ]);
+    }
+
+    public function save(): void
+    {
+        $data = $this->form->getState();
+        $setting = CompanySetting::query()->first() ?? new CompanySetting;
+
+        if (blank($data['private_key'] ?? null)) {
+            unset($data['private_key']);
+        }
+
+        if (blank($data['resend_api_key'] ?? null)) {
+            unset($data['resend_api_key']);
+        } else {
+            $data['resend_api_key'] = trim($data['resend_api_key']);
+        }
+
+        $setting->fill($data);
+        $setting->save();
+
+        $this->form->fill([
+            ...$setting->only(['name', 'jar', 'organization_id', 'ipr_reception_id', 'specialty_codes', 'environment', 'espbi_enabled', 'mail_from_address', 'mail_from_name']),
+            'private_key' => null,
+            'resend_api_key' => null,
+        ]);
+
+        Notification::make()
+            ->title('Nustatymai išsaugoti')
+            ->success()
+            ->send();
+
+        $this->redirect(static::getUrl());
+    }
+}
