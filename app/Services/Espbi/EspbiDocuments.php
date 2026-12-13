@@ -28,6 +28,13 @@ class EspbiDocuments
     public const PACKAGE = ['e025', 'diagnosis'];
 
     /**
+     * Datos stulpelių negalima lyginti su tuščia eilute, MySQL tokią užklausą atmeta.
+     *
+     * @var list<string>
+     */
+    public const DATE_COLUMNS = ['diagnosis_date'];
+
+    /**
      * @var array<string, string>
      */
     public const LABELS = [

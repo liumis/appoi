@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Enums\CustomerInformed;
 use App\Enums\UserRole;
+use App\Filament\Pages\CompanySettings;
+use App\Models\CompanySetting;
 use App\Models\Customer;
 use App\Models\SmsDevice;
 use App\Models\SmsMessage;
@@ -11,11 +13,14 @@ use App\Models\SmsTemplate;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitType;
+use App\Services\Sms\SmsGateway;
 use App\Services\Sms\SmsReminders;
 use App\Services\Sms\SmsReplies;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class SmsReminderTest extends TestCase
@@ -74,12 +79,83 @@ class SmsReminderTest extends TestCase
     public function test_reminders_are_not_sent_while_the_gateway_is_off(): void
     {
         Http::preventStrayRequests();
-        config(['sms.enabled' => false, 'sms.key' => 'test-key']);
+        config(['sms.key' => 'test-key']);
+        $this->setSmsEnabled(false);
 
         $result = app(SmsReminders::class)->send();
 
         $this->assertFalse($result['enabled']);
         Http::assertNothingSent();
+    }
+
+    public function test_the_gateway_is_off_until_an_administrator_turns_it_on(): void
+    {
+        config(['sms.key' => 'test-key']);
+
+        $this->assertFalse(app(SmsGateway::class)->enabled());
+
+        $this->setSmsEnabled(true);
+
+        $this->assertTrue(app(SmsGateway::class)->enabled());
+
+        config(['sms.key' => null]);
+
+        $this->assertFalse(app(SmsGateway::class)->enabled());
+    }
+
+    public function test_the_settings_page_turns_sms_on_and_off(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+
+        $this->actingAs($admin);
+
+        Livewire::test(CompanySettings::class)
+            ->assertSet('data.sms_enabled', false)
+            ->fillForm(['sms_enabled' => true])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertTrue(CompanySetting::smsEnabled());
+
+        Livewire::test(CompanySettings::class)
+            ->assertSet('data.sms_enabled', true)
+            ->fillForm(['sms_enabled' => false])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertFalse(CompanySetting::smsEnabled());
+    }
+
+    public function test_the_gateway_key_is_saved_in_settings_encrypted_and_wins_over_env(): void
+    {
+        config(['sms.key' => 'env-key']);
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $this->actingAs($admin);
+
+        $this->assertSame('env-key', CompanySetting::smsGatewayKey());
+
+        Livewire::test(CompanySettings::class)
+            ->fillForm([
+                'name' => 'UAB "Dantida"',
+                'jar' => '144977842',
+                'organization_id' => '1000101345',
+                'specialty_codes' => '2261',
+                'environment' => 'production',
+                'sms_gateway_key' => ' saved-key ',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('saved-key', CompanySetting::smsGatewayKey());
+        $this->assertNotSame('saved-key', DB::table('company_settings')->value('sms_gateway_key'));
+        $this->assertArrayNotHasKey('sms_gateway_key', CompanySetting::query()->first()->toArray());
+
+        Livewire::test(CompanySettings::class)
+            ->assertSet('data.sms_gateway_key', null)
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('saved-key', CompanySetting::smsGatewayKey());
     }
 
     public function test_tomorrow_visit_receives_the_reminder_template(): void
@@ -241,13 +317,26 @@ class SmsReminderTest extends TestCase
         $this->assertSame('ne', SmsMessage::query()->where('visit_id', $no->id)->value('reply'));
     }
 
+    private function setSmsEnabled(bool $enabled): void
+    {
+        $setting = CompanySetting::query()->first() ?? new CompanySetting([
+            'name' => 'UAB "Dantida"',
+            'jar' => '144977842',
+            'organization_id' => '1000101345',
+            'environment' => 'production',
+        ]);
+
+        $setting->sms_enabled = $enabled;
+        $setting->save();
+    }
+
     private function enableGateway(): void
     {
         config([
-            'sms.enabled' => true,
             'sms.key' => 'test-key',
             'sms.url' => 'https://sms.liumis.com',
         ]);
+        $this->setSmsEnabled(true);
 
         Http::preventStrayRequests();
         Http::fake([

@@ -60,7 +60,9 @@ class UnsignedDocuments
 
         foreach (array_keys(EspbiDocuments::LABELS) as $document) {
             $content = collect(EspbiDocuments::columns($document))
-                ->map(fn (string $column): string => "({$column} is not null and {$column} != '')")
+                ->map(fn (string $column): string => in_array($column, EspbiDocuments::DATE_COLUMNS, true)
+                    ? "{$column} is not null"
+                    : "({$column} is not null and {$column} != '')")
                 ->implode(' or ');
             $expressions[] = "case when {$document}_signed_at is null and ({$content}) then 1 else 0 end";
         }
@@ -92,7 +94,11 @@ class UnsignedDocuments
             ->where(function (Builder $query) use ($document): void {
                 foreach (EspbiDocuments::columns($document) as $column) {
                     $query->orWhere(function (Builder $query) use ($column): void {
-                        $query->whereNotNull($column)->where($column, '!=', '');
+                        $query->whereNotNull($column);
+
+                        if (! in_array($column, EspbiDocuments::DATE_COLUMNS, true)) {
+                            $query->where($column, '!=', '');
+                        }
                     });
                 }
             });

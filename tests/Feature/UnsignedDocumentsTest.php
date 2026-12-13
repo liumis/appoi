@@ -73,6 +73,22 @@ class UnsignedDocumentsTest extends TestCase
         $this->assertFalse(UnsignedDocuments::canAccess());
     }
 
+    public function test_date_columns_are_never_compared_with_an_empty_string(): void
+    {
+        $sql = \App\Support\UnsignedDocuments::query()->toRawSql();
+
+        $this->assertStringContainsString('"diagnosis_code" != \'\'', str_replace('`', '"', $sql));
+        $this->assertStringNotContainsString('"diagnosis_date" != \'\'', str_replace('`', '"', $sql));
+
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $doctor = User::factory()->create(['roles' => [UserRole::Doctor]]);
+        $this->visit($admin, $doctor, ['diagnosis_code' => 'K02.1', 'diagnosis_date' => '2026-12-01']);
+
+        $this->actingAs($admin);
+
+        $this->assertSame('1', UnsignedDocuments::getNavigationBadge());
+    }
+
     public function test_a_room_sees_doctors_working_today_or_on_the_previous_work_day(): void
     {
         Carbon::setTestNow('2026-11-23 10:00:00');

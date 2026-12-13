@@ -59,6 +59,8 @@ class CompanySettings extends Page
             'specialty_codes' => $setting->specialty_codes ?? '2261',
             'environment' => $setting->environment ?? 'production',
             'espbi_enabled' => $setting->espbi_enabled ?? true,
+            'sms_enabled' => $setting->sms_enabled ?? false,
+            'sms_gateway_key' => null,
             'private_key' => null,
             'mail_from_address' => $setting->mail_from_address ?? null,
             'mail_from_name' => $setting->mail_from_name ?? null,
@@ -93,6 +95,23 @@ class CompanySettings extends Page
                             ->helperText('Raktas iš resend.com, skiltis API Keys. Tuščias laukas palieka jau išsaugotą raktą. Kol rakto nėra, laiškai lieka vietiniame žurnale.'),
                     ])
                     ->columns(2),
+
+                Section::make('SMS')
+                    ->schema([
+                        Toggle::make('sms_enabled')
+                            ->label('SMS siuntimas įjungtas')
+                            ->helperText(fn (): string => filled(CompanySetting::smsGatewayKey())
+                                ? 'Įjungus siunčiami priminimai ir tikrinami atsakymai. Išjungus žinutės nesiunčiamos.'
+                                : 'SMS vartų raktas nenustatytas, todėl žinutės nebus siunčiamos, net jei jungiklis įjungtas.'),
+
+                        TextInput::make('sms_gateway_key')
+                            ->label('SMS vartų raktas')
+                            ->password()
+                            ->revealable()
+                            ->maxLength(255)
+                            ->placeholder(fn (): string => CompanySetting::hasSavedSmsGatewayKey() ? 'Raktas išsaugotas' : '')
+                            ->helperText('Tuščias laukas palieka jau išsaugotą raktą. Jei lauke rakto nėra, naudojamas aplinkos kintamasis SMS_GATEWAY_KEY.'),
+                    ]),
 
                 Section::make('e.sveikata')
                     ->schema([
@@ -184,6 +203,12 @@ class CompanySettings extends Page
             unset($data['private_key']);
         }
 
+        if (blank($data['sms_gateway_key'] ?? null)) {
+            unset($data['sms_gateway_key']);
+        } else {
+            $data['sms_gateway_key'] = trim($data['sms_gateway_key']);
+        }
+
         if (blank($data['resend_api_key'] ?? null)) {
             unset($data['resend_api_key']);
         } else {
@@ -194,7 +219,8 @@ class CompanySettings extends Page
         $setting->save();
 
         $this->form->fill([
-            ...$setting->only(['name', 'jar', 'organization_id', 'ipr_reception_id', 'specialty_codes', 'environment', 'espbi_enabled', 'mail_from_address', 'mail_from_name']),
+            ...$setting->only(['name', 'jar', 'organization_id', 'ipr_reception_id', 'specialty_codes', 'environment', 'espbi_enabled', 'sms_enabled', 'mail_from_address', 'mail_from_name']),
+            'sms_gateway_key' => null,
             'private_key' => null,
             'resend_api_key' => null,
         ]);

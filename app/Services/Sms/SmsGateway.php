@@ -2,6 +2,7 @@
 
 namespace App\Services\Sms;
 
+use App\Models\CompanySetting;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -10,7 +11,7 @@ class SmsGateway
 {
     public function enabled(): bool
     {
-        return (bool) config('sms.enabled') && filled(config('sms.key'));
+        return CompanySetting::smsEnabled() && filled(CompanySetting::smsGatewayKey());
     }
 
     public function send(string $phone, string $message, string $device): string
@@ -62,7 +63,7 @@ class SmsGateway
                 ->timeout(20)
                 ->post($this->url($path), [
                     ...$fields,
-                    'key' => config('sms.key'),
+                    'key' => CompanySetting::smsGatewayKey(),
                 ])
                 ->throw();
         } catch (RequestException) {
