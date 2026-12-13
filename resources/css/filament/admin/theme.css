@@ -1340,3 +1340,24 @@ html.fi,
     margin: 0;
     -webkit-appearance: none;
 }
+
+/* Klaidingas laukas visada pažymimas raudonai, nors danger spalvos temoje pilkos. */
+.fi-input-wrp.fi-invalid,
+.fi-input-wrp.fi-invalid:focus-within {
+    --tw-ring-color: #DC2626 !important;
+}
+
+.espbi-personal-code .fi-input-wrp.fi-invalid {
+    border-color: #DC2626;
+}
+
+.fi-input.fi-invalid,
+.fi-select-input.fi-invalid,
+.fi-textarea.fi-invalid {
+    border-color: #DC2626 !important;
+}
+
+.fi-checkbox-input.fi-invalid,
+.fi-radio-input.fi-invalid {
+    --tw-ring-color: #DC2626 !important;
+}
