@@ -10,6 +10,7 @@ use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Models\CompanySetting;
 use App\Models\User;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Closure;
 use Filament\Actions\BulkAction;
@@ -375,9 +376,17 @@ class UserResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()
-            ->exceptAdministrators()
-            ->with('lastSuccessfulLogin');
+        $query = parent::getEloquentQuery()->with('lastSuccessfulLogin');
+
+        return static::viewerIsAdmin() ? $query : $query->exceptAdministrators();
+    }
+
+    /**
+     * Administratorius mato kitus administratorius tik vartotojų sąraše.
+     */
+    private static function viewerIsAdmin(): bool
+    {
+        return PanelAccess::role() === UserRole::Admin;
     }
 
     /**
@@ -387,7 +396,7 @@ class UserResource extends Resource
     {
         $roles = array_values(array_filter(
             UserRole::cases(),
-            fn (UserRole $role): bool => $role !== UserRole::Admin,
+            fn (UserRole $role): bool => $role !== UserRole::Admin || static::viewerIsAdmin(),
         ));
 
         return collect($roles)

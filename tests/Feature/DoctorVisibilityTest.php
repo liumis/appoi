@@ -212,10 +212,17 @@ class DoctorVisibilityTest extends TestCase
         Livewire::test(Calendar::class)
             ->assertDontSee('Admin Paskyra')
             ->assertDontSee('adminhidden');
-        Livewire::test(ListUsers::class)
-            ->assertDontSee('adminhidden')
-            ->assertDontSee('Administratorius');
         Livewire::test(ListLogs::class)->assertDontSee('adminhidden');
+
+        // Administratorius kitus administratorius mato tik vartotojų sąraše.
+        Livewire::test(ListUsers::class)
+            ->assertSee('adminhidden')
+            ->assertSee('Administratorius');
+        $this->get(UserResource::getUrl('edit', ['record' => $admin]))->assertOk();
+        $this->assertArrayHasKey(UserRole::Admin->value, UserResource::roleOptions());
+
+        $this->actingAs($manager);
+        $this->assertArrayNotHasKey(UserRole::Admin->value, UserResource::roleOptions());
     }
 
     private function doctor(string $name, string $surname, UserStatus $status): User

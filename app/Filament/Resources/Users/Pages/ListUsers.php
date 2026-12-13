@@ -58,7 +58,7 @@ class ListUsers extends ListRecords
 
     public function saveUserCell(int|string $record, string $field, mixed $value): bool
     {
-        $user = User::query()->exceptAdministrators()->findOrFail($record);
+        $user = UserResource::getEloquentQuery()->findOrFail($record);
 
         if ($field === 'allowed_ips') {
             return $this->saveAllowedIps($user, $value);
