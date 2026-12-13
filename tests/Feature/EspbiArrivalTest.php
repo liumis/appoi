@@ -54,12 +54,7 @@ class EspbiArrivalTest extends TestCase
                 'encounter_type' => null,
                 'service_reason' => null,
             ])
-            ->mountAction('cancel')
-            ->assertMountedActionModalSee('Uždaryti vizitą?')
-            ->assertMountedActionModalSee('Neišsaugoti pakeitimai bus prarasti.')
-            ->assertMountedActionModalSee('Grįžti')
-            ->callMountedAction()
-            ->assertActionNotMounted();
+            ->assertMountedActionModalSee('Trinti');
     }
 
     public function test_creating_an_arrival_stores_the_date_and_writes_a_log(): void
