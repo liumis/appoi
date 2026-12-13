@@ -11,14 +11,27 @@
             </x-slot>
 
             <div class="flex flex-col gap-4">
-                <input
-                    type="file"
-                    wire:model="dump"
-                    accept=".gz"
-                    @disabled($running)
-                />
+                <div
+                    x-data="{ status: '' }"
+                    x-on:livewire-upload-start="status = 'Failas keliamas...'"
+                    x-on:livewire-upload-progress="status = 'Failas keliamas: ' + $event.detail.progress + '%'"
+                    x-on:livewire-upload-finish="status = 'Failas įkeltas, galima importuoti.'"
+                    x-on:livewire-upload-error="status = 'Failo įkelti nepavyko. Patikrinkite serverio žurnalą (livewire/upload-file).'"
+                    class="flex flex-col gap-2"
+                >
+                    <input
+                        type="file"
+                        wire:model="dump"
+                        accept=".gz"
+                        @disabled($running)
+                    />
 
-                <div wire:loading wire:target="dump">Failas keliamas...</div>
+                    <p x-show="status" x-text="status"></p>
+                </div>
+
+                @error('dump')
+                    <p style="color: #b91c1c">{{ $message }}</p>
+                @enderror
 
                 @if ($error !== '')
                     <p style="color: #b91c1c">{{ $error }}</p>
@@ -39,7 +52,6 @@
                             wire:click="start"
                             wire:loading.attr="disabled"
                             wire:target="start,dump"
-                            :disabled="$dump === null"
                         >
                             Importuoti
                         </x-filament::button>
