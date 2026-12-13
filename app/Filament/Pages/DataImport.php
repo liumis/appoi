@@ -39,6 +39,8 @@ class DataImport extends Page
 
     protected static ?int $navigationSort = 9;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     protected string $view = 'filament.pages.data-import';
 
     public ?TemporaryUploadedFile $dump = null;
