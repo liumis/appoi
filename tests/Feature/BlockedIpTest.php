@@ -135,26 +135,33 @@ class BlockedIpTest extends TestCase
         $this->assertSame(0, BlockedIp::query()->count());
     }
 
-    public function test_password_reset_is_allowed_once_every_five_minutes(): void
+    public function test_password_reset_is_allowed_once_every_five_minutes_per_email(): void
     {
+        $limited = 'Šiam el. paštui priminimą galima siųsti kartą per 5 min.';
         $user = User::factory()->create(['email' => 'reset@appoi.test']);
+        $other = User::factory()->create(['email' => 'kitas@appoi.test']);
 
         Livewire::test(RequestPasswordReset::class)
             ->fillForm(['email' => $user->email])
             ->call('request')
-            ->assertNotNotified('Slaptažodžio priminimą galima siųsti kartą per 5 min.');
+            ->assertNotNotified($limited);
 
         Livewire::test(RequestPasswordReset::class)
-            ->fillForm(['email' => $user->email])
+            ->fillForm(['email' => 'RESET@appoi.test'])
             ->call('request')
-            ->assertNotified('Slaptažodžio priminimą galima siųsti kartą per 5 min.');
+            ->assertNotified($limited);
+
+        Livewire::test(RequestPasswordReset::class)
+            ->fillForm(['email' => $other->email])
+            ->call('request')
+            ->assertNotNotified($limited);
 
         $this->travel(5)->minutes();
 
         Livewire::test(RequestPasswordReset::class)
             ->fillForm(['email' => $user->email])
             ->call('request')
-            ->assertNotNotified('Slaptažodžio priminimą galima siųsti kartą per 5 min.');
+            ->assertNotNotified($limited);
     }
 
     public function test_clinic_staff_can_block_an_address_and_a_doctor_cannot_open_the_list(): void

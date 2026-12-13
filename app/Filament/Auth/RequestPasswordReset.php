@@ -12,6 +12,8 @@ use Filament\Notifications\Notification;
 use Illuminate\Auth\Events\PasswordResetLinkSent;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use LogicException;
 use SensitiveParameter;
 
@@ -29,10 +31,10 @@ class RequestPasswordReset extends BaseRequestPasswordReset
         }
 
         try {
-            $this->rateLimit(1, 300);
+            $this->rateLimit(10, 300);
         } catch (TooManyRequestsException) {
             Notification::make()
-                ->title('Slaptažodžio priminimą galima siųsti kartą per 5 min.')
+                ->title('Per daug priminimų iš šio IP adreso. Bandykite po 5 min.')
                 ->danger()
                 ->send();
 
@@ -40,6 +42,18 @@ class RequestPasswordReset extends BaseRequestPasswordReset
         }
 
         $data = $this->form->getState();
+        $emailKey = 'password-reset:'.sha1(Str::lower(trim((string) ($data['email'] ?? ''))));
+
+        if (RateLimiter::tooManyAttempts($emailKey, 1)) {
+            Notification::make()
+                ->title('Šiam el. paštui priminimą galima siųsti kartą per 5 min.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        RateLimiter::hit($emailKey, 300);
 
         $status = Password::broker(Filament::getAuthPasswordBroker())->sendResetLink(
             $this->getCredentialsFromFormData($data),
