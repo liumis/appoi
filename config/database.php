@@ -64,25 +64,6 @@ return [
             ]) : [],
         ],
 
-        // Vienkartiniam duomenų perkėlimui iš vietinės sqlite į Laravel Cloud (php artisan data:push-to-cloud).
-        'cloud' => [
-            'driver' => 'mysql',
-            'host' => env('CLOUD_DB_HOST'),
-            'port' => env('CLOUD_DB_PORT', '3306'),
-            'database' => env('CLOUD_DB_DATABASE'),
-            'username' => env('CLOUD_DB_USERNAME'),
-            'password' => env('CLOUD_DB_PASSWORD'),
-            'charset' => 'utf8mb4',
-            'collation' => 'utf8mb4_unicode_ci',
-            'prefix' => '',
-            'prefix_indexes' => true,
-            'strict' => true,
-            'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([
-                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('CLOUD_DB_SSL_CA'),
-            ]) : [],
-        ],
-
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),
