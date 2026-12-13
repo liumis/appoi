@@ -60,7 +60,8 @@ class RequestPasswordReset extends BaseRequestPasswordReset
                 $notification = app(ResetPasswordNotification::class, ['token' => $token]);
                 $notification->url = Filament::getResetPasswordUrl($token, $user);
 
-                $user->notify($notification);
+                // Siunčiama iškart: Cloud aplinkoje eilės darbuotojo nėra.
+                $user->notifyNow($notification);
 
                 if (class_exists(PasswordResetLinkSent::class)) {
                     event(new PasswordResetLinkSent($user));

@@ -122,4 +122,19 @@ class LoginLogTest extends TestCase
             'email' => 'admin@appoi.test',
         ]);
     }
+
+    public function test_the_password_reset_mail_is_sent_immediately_even_with_a_database_queue(): void
+    {
+        config(['queue.default' => 'database', 'mail.default' => 'array']);
+
+        User::factory()->create(['email' => 'admin@appoi.test']);
+
+        Livewire::test(\App\Filament\Auth\RequestPasswordReset::class)
+            ->fillForm(['email' => 'admin@appoi.test'])
+            ->call('request')
+            ->assertNotified();
+
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertCount(1, app('mailer')->getSymfonyTransport()->messages());
+    }
 }
