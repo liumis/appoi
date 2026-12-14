@@ -176,6 +176,7 @@ trait ManagesVisits
             'visit_ends' => $record->visit_ends?->format('Y-m-d H:i:s'),
             'customer_informed' => $record->customer_informed?->value,
             'arrived' => (bool) $record->arrived,
+            'is_first_visit' => (bool) $record->is_first_visit,
             'comment' => $record->comment,
             'services_comment' => $record->services_comment,
             'reminder_on' => $record->customer?->reminder_on?->toDateString(),
@@ -283,7 +284,7 @@ trait ManagesVisits
     protected function deleteVisitFooterAction(): Action
     {
         return Action::make('deleteVisit')
-            ->label('Trinti')
+            ->label('Atšaukti')
             ->icon('heroicon-o-trash')
             ->color('gray')
             ->requiresConfirmation()
@@ -386,6 +387,10 @@ trait ManagesVisits
 
                 Toggle::make('arrived')
                     ->label('Atvyko')
+                    ->default(false),
+
+                Toggle::make('is_first_visit')
+                    ->label('Pirminis vizitas')
                     ->default(false),
 
                 Textarea::make('comment')

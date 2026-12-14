@@ -52,6 +52,7 @@ class TaskVisitImportTest extends TestCase
                 'date_deadline' => '2024-05-02 10:30:00',
                 'description' => 'Atvyks po darbo',
                 'is_called' => 3,
+                'is_first_time' => 1,
             ],
             [
                 'id' => 5,
@@ -85,6 +86,8 @@ class TaskVisitImportTest extends TestCase
         $this->assertSame('2024-05-02 10:00:00', $visit->visit_starts?->format('Y-m-d H:i:s'));
         $this->assertSame('2024-05-02 10:30:00', $visit->visit_ends?->format('Y-m-d H:i:s'));
         $this->assertSame(CustomerInformed::SmsSent, $visit->customer_informed);
+        $this->assertTrue($visit->is_first_visit);
+        $this->assertFalse(Visit::query()->find(5)?->is_first_visit);
         $this->assertSame('2024-05-01 09:00:00', $visit->created_at?->format('Y-m-d H:i:s'));
         $this->assertNull(Visit::query()->find(5)?->customer_informed);
         $this->assertSame(CustomerInformed::Confirmed->value, $importer->informed(1));

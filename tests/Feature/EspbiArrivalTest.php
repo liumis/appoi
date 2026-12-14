@@ -54,7 +54,7 @@ class EspbiArrivalTest extends TestCase
                 'encounter_type' => null,
                 'service_reason' => null,
             ])
-            ->assertMountedActionModalSee('Trinti');
+            ->assertMountedActionModalSee('Atšaukti');
     }
 
     public function test_creating_an_arrival_stores_the_date_and_writes_a_log(): void

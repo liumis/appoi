@@ -65,7 +65,7 @@
                                 @foreach ($column['visits'] as $visit)
                                     <button
                                         type="button"
-                                        class="reception-visit {{ $visit['past'] ? 'is-past' : '' }} {{ $visit['current'] ? 'is-current' : '' }}"
+                                        class="reception-visit {{ $visit['past'] ? 'is-past' : '' }} {{ $visit['current'] ? 'is-current' : '' }} {{ $visit['firstVisit'] ? 'is-first' : '' }}"
                                         style="top: {{ $visit['top'] }}%; height: {{ $visit['height'] }}%; left: {{ $visit['left'] }}%; width: calc({{ $visit['width'] }}% - 2px); background: {{ $visit['color'] }}; color: {{ $visit['text'] }};"
                                         @unless ($visit['locked'])
                                             data-visit="{{ $visit['id'] }}"

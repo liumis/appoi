@@ -31,6 +31,27 @@ function isNarrowScreen() {
     return window.matchMedia('(max-width: 767px)').matches
 }
 
+const calendarViews = {
+    diena: 'timeGridDay',
+    savaite: 'timeGridWeek',
+    menuo: 'dayGridMonth',
+    darbotvarke: 'listWeek',
+}
+
+window.syncCalendarUrl = function (patch) {
+    const url = new URL(window.location.href)
+
+    Object.entries(patch).forEach(([key, value]) => {
+        if (value === '' || value === null || value === false) {
+            url.searchParams.delete(key)
+        } else {
+            url.searchParams.set(key, String(value))
+        }
+    })
+
+    window.history.replaceState(window.history.state, '', url)
+}
+
 function calendarToolbar() {
     if (! isNarrowScreen()) {
         return {
@@ -98,6 +119,7 @@ function visitTooltipHtml(event) {
         line(event.title),
         line(props.phone),
         line(props.type, true),
+        line(props.firstVisit ? 'Pirminis vizitas' : null, true),
         line([props.doctor, props.cabinet].filter(Boolean).join(' · ')),
         line(informedLabel(props.informed)),
         line(props.accepted ? 'Priimtas' : (props.arrived ? 'Atvyko' : null)),
@@ -160,10 +182,13 @@ window.initVisitCalendar = function (element, wire) {
 
     element.style.setProperty('--visit-day-end', `"${dayEnd}"`)
 
+    const requestedDate = /^\d{4}-\d{2}-\d{2}$/.test(element.dataset.date || '') ? element.dataset.date : undefined
+
     const calendar = new Calendar(element, {
         plugins: [dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin],
         locale: ltLocale,
-        initialView: isNarrowScreen() ? 'timeGridDay' : 'timeGridWeek',
+        initialView: calendarViews[element.dataset.view] || (isNarrowScreen() ? 'timeGridDay' : 'timeGridWeek'),
+        initialDate: requestedDate,
         firstDay: 1,
         hiddenDays: [0],
         height: 'auto',
@@ -425,7 +450,13 @@ window.initVisitCalendar = function (element, wire) {
 
     fitHeight()
     followScreenWidth(calendar)
-    calendar.on('datesSet', () => {
+    calendar.on('datesSet', (info) => {
+        const view = Object.entries(calendarViews).find(([, type]) => type === info.view.type)?.[0] || ''
+
+        window.syncCalendarUrl({
+            data: isoDate(info.view.currentStart),
+            vaizdas: view,
+        })
         fitHeight()
         refreshNoteCounts()
     })

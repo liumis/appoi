@@ -38,6 +38,7 @@ class TaskVisitImporter
             'visit_ends',
             'comment',
             'customer_informed',
+            'is_first_visit',
             'updated_at',
         ]);
     }
@@ -81,6 +82,7 @@ class TaskVisitImporter
             'visit_ends' => (string) $row['date_deadline'],
             'comment' => $this->blankToNull($row['description'] ?? null),
             'customer_informed' => $this->informed($row['is_called'] ?? null),
+            'is_first_visit' => (int) ($row['is_first_time'] ?? 0) === 1,
             'created_at' => $createdAt,
             'updated_at' => $createdAt,
         ];

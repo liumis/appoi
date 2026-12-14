@@ -6,6 +6,7 @@ use App\Enums\CustomerInformed;
 use App\Enums\ScheduleType;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Filament\Forms\InlineCustomer;
 use App\Filament\Pages\Calendar;
 use App\Filament\Resources\Visits\Pages\CreateVisit;
 use App\Filament\Resources\Visits\Pages\EditVisit;
@@ -112,7 +113,11 @@ class CalendarTest extends TestCase
         $this->assertSame([$other->id], $find('+37062264526'));
         $this->assertSame([], $find('62406328', false));
 
+        $customer->update(['birthdate' => '1981-04-15']);
+
         $this->actingAs($admin);
+
+        $this->assertSame('Simonas Stankaitis, 1981-04-15 (+37062406328)', InlineCustomer::optionLabel($customer->fresh()));
 
         $page = Livewire::test(Calendar::class)->set('filters.customer_id', $customer->id);
         $events = $page->instance()->events('2026-11-16T00:00:00', '2026-11-22T00:00:00');
@@ -257,6 +262,7 @@ class CalendarTest extends TestCase
                 'visit_starts' => '2026-11-19 14:00:00',
                 'visit_ends' => '2026-11-19 14:45:00',
                 'comment' => 'Bendra apžiūra',
+                'is_first_visit' => true,
             ])
             ->callMountedAction()
             ->assertHasNoFormErrors();
@@ -270,6 +276,72 @@ class CalendarTest extends TestCase
         $this->assertSame($customer->id, $created->customer_id);
         $this->assertSame('2026-11-19 14:00:00', $created->visit_starts->format('Y-m-d H:i:s'));
         $this->assertSame('2026-11-19 14:45:00', $created->visit_ends->format('Y-m-d H:i:s'));
+        $this->assertTrue($created->is_first_visit);
+    }
+
+    public function test_the_calendar_can_show_only_first_visits(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $doctor = User::factory()->create(['roles' => [UserRole::Doctor]]);
+        $cabinet = User::factory()->create(['roles' => [UserRole::Room]]);
+        $customer = Customer::query()->create(['name' => 'Simonas', 'surname' => 'Stankaitis']);
+        $type = VisitType::query()->create(['name' => 'Plombavimas', 'color' => '#336699', 'default_time' => 30]);
+        $first = $this->visit($admin, $doctor, $cabinet, $customer, $type, '2026-11-17 08:30:00', '2026-11-17 09:00:00');
+        $this->visit($admin, $doctor, $cabinet, $customer, $type, '2026-11-17 10:00:00', '2026-11-17 10:30:00');
+        $first->update(['is_first_visit' => true]);
+
+        $this->actingAs($admin);
+
+        $events = Livewire::test(Calendar::class)
+            ->set('filters.first_visit', true)
+            ->instance()
+            ->events('2026-11-16T00:00:00', '2026-11-22T00:00:00');
+
+        $this->assertSame([(string) $first->id], array_column($events, 'id'));
+        $this->assertSame(['fc-first-visit'], $events[0]['classNames']);
+        $this->assertTrue($events[0]['extendedProps']['firstVisit']);
+    }
+
+    public function test_the_address_restores_the_date_view_and_filters(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $doctor = User::factory()->create(['roles' => [UserRole::Doctor]]);
+        $cabinet = User::factory()->create(['roles' => [UserRole::Room]]);
+        $customer = Customer::query()->create(['name' => 'Simonas', 'surname' => 'Stankaitis']);
+
+        $this->actingAs($admin);
+
+        $page = Livewire::withQueryParams([
+            'data' => '2026-11-17',
+            'vaizdas' => 'diena',
+            'gydytojas' => (string) $doctor->id,
+            'kabinetas' => (string) $cabinet->id,
+            'pacientas' => (string) $customer->id,
+            'archyvas' => '1',
+            'pirminiai' => '1',
+        ])->test(Calendar::class);
+
+        $page->assertSet('calendarDate', '2026-11-17')
+            ->assertSet('calendarView', 'diena')
+            ->assertSet('filters.doctor_id', [$doctor->id])
+            ->assertSet('filters.cabinet_id', [$cabinet->id])
+            ->assertSet('filters.customer_id', $customer->id)
+            ->assertSet('filters.show_archived_doctors', true)
+            ->assertSet('filters.first_visit', true)
+            ->assertSeeHtml('data-date="2026-11-17"')
+            ->assertSeeHtml('data-view="diena"');
+
+        $cleared = Livewire::withQueryParams([])->test(Calendar::class)
+            ->set('filters.doctor_id', [$doctor->id])
+            ->set('filters.first_visit', false);
+
+        $this->assertSame([
+            'gydytojas' => (string) $doctor->id,
+            'kabinetas' => '',
+            'pacientas' => '',
+            'archyvas' => '',
+            'pirminiai' => '',
+        ], $cleared->instance()->calendarFilterQuery());
     }
 
     public function test_visit_form_hides_the_author_and_uses_the_signed_in_user(): void
@@ -394,7 +466,7 @@ class CalendarTest extends TestCase
 
         Livewire::test(Calendar::class)
             ->mountAction('editVisit', ['visit' => $visit->id])
-            ->assertMountedActionModalSee('Trinti')
+            ->assertMountedActionModalSee('Atšaukti')
             ->assertMountedActionModalDontSee('Cancel')
             ->mountAction('deleteVisit')
             ->assertMountedActionModalSee('Ištrinti vizitą?')

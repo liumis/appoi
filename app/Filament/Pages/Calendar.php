@@ -55,20 +55,33 @@ class Calendar extends Page
     protected string $view = 'filament.pages.calendar';
 
     /**
-     * @var array{doctor_id: array<int|string>, cabinet_id: array<int|string>, customer_id: int|string|null, show_archived_doctors: bool}
+     * @var array{doctor_id: array<int|string>, cabinet_id: array<int|string>, customer_id: int|string|null, show_archived_doctors: bool, first_visit: bool}
      */
     public array $filters = [
         'doctor_id' => [],
         'cabinet_id' => [],
         'customer_id' => null,
         'show_archived_doctors' => false,
+        'first_visit' => false,
     ];
 
     public ?string $noteDate = null;
 
+    public string $calendarDate = '';
+
+    public string $calendarView = '';
+
     public function mount(): void
     {
-        if ($cabinet = PanelAccess::defaultCabinetId()) {
+        $this->calendarDate = $this->queryDate(request()->query('data'));
+        $this->calendarView = $this->queryView(request()->query('vaizdas'));
+        $this->filters['doctor_id'] = $this->queryIds(request()->query('gydytojas'));
+        $this->filters['cabinet_id'] = $this->queryIds(request()->query('kabinetas'));
+        $this->filters['customer_id'] = $this->queryId(request()->query('pacientas'));
+        $this->filters['show_archived_doctors'] = request()->boolean('archyvas');
+        $this->filters['first_visit'] = request()->boolean('pirminiai');
+
+        if ($this->filters['cabinet_id'] === [] && $cabinet = PanelAccess::defaultCabinetId()) {
             $this->filters['cabinet_id'] = [$cabinet];
         }
 
@@ -126,6 +139,10 @@ class Calendar extends Page
                         : null)
                     ->placeholder('Visi')
                     ->native(false),
+
+                Checkbox::make('first_visit')
+                    ->label('Tik pirminiai')
+                    ->default(false),
             ]);
     }
 
@@ -177,6 +194,57 @@ class Calendar extends Page
 
         $this->dispatch('calendar-refresh');
         $this->js('document.title = '.Js::from($this->browserTabTitle()));
+        $this->js('window.syncCalendarUrl && window.syncCalendarUrl('.Js::from($this->calendarFilterQuery()).')');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function calendarFilterQuery(): array
+    {
+        return [
+            'gydytojas' => implode(',', $this->selectedIds('doctor_id')),
+            'kabinetas' => implode(',', $this->selectedIds('cabinet_id')),
+            'pacientas' => filled($this->filters['customer_id'] ?? null) ? (string) $this->filters['customer_id'] : '',
+            'archyvas' => ($this->filters['show_archived_doctors'] ?? false) ? '1' : '',
+            'pirminiai' => ($this->filters['first_visit'] ?? false) ? '1' : '',
+        ];
+    }
+
+    private function queryDate(mixed $value): string
+    {
+        return is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1 ? $value : '';
+    }
+
+    private function queryView(mixed $value): string
+    {
+        return is_string($value) && in_array($value, ['diena', 'savaite', 'menuo', 'darbotvarke'], true) ? $value : '';
+    }
+
+    private function queryId(mixed $value): ?int
+    {
+        return is_scalar($value) && preg_match('/^\d+$/', (string) $value) === 1 ? (int) $value : null;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function queryIds(mixed $value): array
+    {
+        if (is_array($value)) {
+            $value = implode(',', $value);
+        }
+
+        if (! is_string($value) || $value === '') {
+            return [];
+        }
+
+        return collect(explode(',', $value))
+            ->map(fn (string $id): ?int => $this->queryId($id))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
     }
 
     private function browserTabTitle(): string
@@ -233,6 +301,7 @@ class Calendar extends Page
             ->when($doctorIds !== [], fn (Builder $query) => $query->whereIn('doctor_id', $doctorIds))
             ->when($cabinetIds !== [], fn (Builder $query) => $query->whereIn('cabinet_id', $cabinetIds))
             ->when(filled($this->filters['customer_id'] ?? null), fn (Builder $query) => $query->where('customer_id', $this->filters['customer_id']))
+            ->when($this->filters['first_visit'] ?? false, fn (Builder $query) => $query->where('is_first_visit', true))
             ->orderBy('visit_starts')
             ->get()
             ->map(fn (Visit $visit): array => $this->eventPayload($visit))
@@ -496,7 +565,9 @@ class Calendar extends Page
             'borderColor' => $color,
             'textColor' => $this->textColor($color),
             'editable' => $storedEnd === null,
+            'classNames' => $visit->is_first_visit ? ['fc-first-visit'] : [],
             'extendedProps' => [
+                'firstVisit' => (bool) $visit->is_first_visit,
                 'phone' => PanelAccess::seesPhones() ? $visit->customer?->phone : null,
                 'type' => $visit->visitType?->name,
                 'doctor' => $visit->doctor?->listedName(),

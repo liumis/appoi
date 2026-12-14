@@ -488,6 +488,10 @@ html.fi,
     border-width: 0;
 }
 
+.visit-calendar.fc .fc-event.fc-first-visit {
+    box-shadow: inset 0 0 0 2px #000000;
+}
+
 .visit-calendar .fc-visit {
     height: 100%;
     padding: 1px 4px;
@@ -939,6 +943,10 @@ html.fi,
 .reception-visit.is-current {
     outline: 2px solid #222222;
     outline-offset: -2px;
+}
+
+.reception-visit.is-first {
+    box-shadow: inset 0 0 0 2px #000000;
 }
 
 .reception-visit-time {

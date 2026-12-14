@@ -43,7 +43,20 @@ class InlineCustomer
                 )
                 ->key(fn (Get $get): string => ($get('show_archived_customers') ? 'visit-customers-archived' : 'visit-customers').'-'.((int) $get('customer_revision')))
                 ->getOptionLabelFromRecordUsing(fn (Customer $record): string => static::optionLabel($record))
-                ->searchable(['name', 'surname', 'phone'])
+                ->searchable()
+                ->searchPrompt(PanelAccess::seesPhones() ? 'Vardas, pavardė arba telefonas' : 'Vardas arba pavardė')
+                ->noSearchResultsMessage('Pacientų nerasta')
+                ->getSearchResultsUsing(function (string $search, Get $get): array {
+                    return Customer::query()
+                        ->visibleForChoice((bool) $get('show_archived_customers'), $get('customer_id'))
+                        ->matchingSearch($search, PanelAccess::seesPhones())
+                        ->orderBy('surname')
+                        ->orderBy('name')
+                        ->limit(30)
+                        ->get()
+                        ->mapWithKeys(fn (Customer $customer): array => [$customer->id => static::optionLabel($customer)])
+                        ->all();
+                })
                 ->placeholder('Pasirinkite pacientą')
                 ->required()
                 ->live()
@@ -284,13 +297,17 @@ class InlineCustomer
 
     public static function optionLabel(Customer $customer): string
     {
-        $name = $customer->displayName();
+        $label = $customer->displayName();
 
-        if (! PanelAccess::seesPhones() || blank($customer->phone)) {
-            return $name;
+        if ($customer->birthdate) {
+            $label .= ', '.$customer->birthdate->format('Y-m-d');
         }
 
-        return $name.' ('.$customer->phone.')';
+        if (PanelAccess::seesPhones() && filled($customer->phone)) {
+            $label .= ' ('.$customer->phone.')';
+        }
+
+        return $label;
     }
 
     /**

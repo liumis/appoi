@@ -47,7 +47,7 @@ class ReceptionTest extends TestCase
         $this->visit($admin, $doctor, $second, $other, $type, '2026-11-22 10:00:00', '2026-11-22 10:30:00');
         $this->visit($admin, $doctor, $archived, $other, $type, '2026-11-21 11:00:00', '2026-11-21 11:30:00');
 
-        $visit->update(['comment' => 'Skauda dantį']);
+        $visit->update(['comment' => 'Skauda dantį', 'is_first_visit' => true]);
 
         $this->actingAs($admin);
 
@@ -59,6 +59,8 @@ class ReceptionTest extends TestCase
             ->assertDontSee('Simonas Stankaitis')
             ->assertSeeHtml('data-now-line')
             ->assertSeeHtml('<strong>Plombavimas</strong>')
+            ->assertSeeHtml('is-first')
+            ->assertSeeHtml('<strong>Pirminis vizitas</strong>')
             ->assertSee('Komentaras: Skauda dantį')
             ->assertSee('10:00 – 10:30')
             ->instance()
