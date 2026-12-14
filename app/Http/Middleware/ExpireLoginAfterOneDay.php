@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Support\Impersonation;
 use Carbon\Carbon;
 use Carbon\Exceptions\InvalidFormatException;
 use Closure;
@@ -20,7 +21,9 @@ class ExpireLoginAfterOneDay
             return $next($request);
         }
 
-        if ($request->session()->get('auth.via_remember') === true || ! $user->allowsIp($request->ip())) {
+        $ipUser = Impersonation::impersonator() ?? $user;
+
+        if ($request->session()->get('auth.via_remember') === true || ! $ipUser->allowsIp($request->ip())) {
             return $this->logout($request);
         }
 

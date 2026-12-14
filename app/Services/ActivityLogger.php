@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Log;
+use App\Support\Impersonation;
 
 class ActivityLogger
 {
@@ -16,6 +17,12 @@ class ActivityLogger
         int|string|null $userId = null,
         ?array $context = null,
     ): void {
+        $impersonator = Impersonation::impersonator();
+
+        if ($impersonator && ! isset($context['impersonator'])) {
+            $context = [...($context ?? []), 'impersonator' => $impersonator->username];
+        }
+
         Log::query()->create([
             'user_id' => $userId,
             'username' => filled($username) ? $username : null,

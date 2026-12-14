@@ -15,6 +15,10 @@ class Log extends Model
 
     public const ACTION_IP_BLOCKED = 'ip_blocked';
 
+    public const ACTION_IMPERSONATE_START = 'impersonate_start';
+
+    public const ACTION_IMPERSONATE_STOP = 'impersonate_stop';
+
     public const ACTION_ESVEIKATA_DIAGNOSES_GET = 'esveikata_get_tlk-10-am';
 
     public const ACTION_ESVEIKATA_PRESCRIPTIONS_GET = 'esveikata_get_medication';

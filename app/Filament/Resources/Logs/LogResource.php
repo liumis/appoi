@@ -8,6 +8,7 @@ use App\Filament\Resources\Logs\Pages\ListLogs;
 use App\Models\Log;
 use App\Models\User;
 use App\Services\Espbi\EspbiDocuments;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -45,6 +46,13 @@ class LogResource extends Resource
     {
         $query = parent::getEloquentQuery();
         $administrators = User::query()->whereJsonContains('roles', UserRole::Admin->value);
+
+        if (! self::viewerIsAdmin()) {
+            $query->where(function (Builder $query): void {
+                $query->whereNull('context')
+                    ->orWhere('context', 'not like', '%"impersonator"%');
+            });
+        }
 
         return $query
             ->where(function (Builder $query) use ($administrators): void {
@@ -86,6 +94,11 @@ class LogResource extends Resource
                     ->formatStateUsing(fn (string $state): string => self::actionLabel($state))
                     ->searchable()
                     ->sortable(),
+
+                TextColumn::make('context.impersonator')
+                    ->label('Administratorius')
+                    ->placeholder('—')
+                    ->visible(fn (): bool => self::viewerIsAdmin()),
 
                 TextColumn::make('context.patient')
                     ->label('Pacientas')
@@ -147,6 +160,11 @@ class LogResource extends Resource
         ];
     }
 
+    private static function viewerIsAdmin(): bool
+    {
+        return PanelAccess::role() === UserRole::Admin;
+    }
+
     public static function canCreate(): bool
     {
         return false;
@@ -166,6 +184,14 @@ class LogResource extends Resource
             return 'IP užblokuotas';
         }
 
+        if ($action === Log::ACTION_IMPERSONATE_START) {
+            return 'Prisijungta kaip vartotojas';
+        }
+
+        if ($action === Log::ACTION_IMPERSONATE_STOP) {
+            return 'Grįžta į administratorių';
+        }
+
         $subject = self::espbiSubject($action);
 
         if (self::isEspbiWrite($action)) {
@@ -181,7 +207,7 @@ class LogResource extends Resource
 
     public static function actionColor(string $action): string
     {
-        return self::isEspbiWrite($action) ? 'warning' : 'gray';
+        return self::isEspbiWrite($action) || str_starts_with($action, 'impersonate_') ? 'warning' : 'gray';
     }
 
     private static function isEspbiRead(string $action): bool

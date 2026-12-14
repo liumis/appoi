@@ -6,6 +6,7 @@ use App\Models\Log;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\PasswordGuesser;
+use App\Support\Impersonation;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Support\Facades\Hash;
@@ -14,7 +15,7 @@ class RecordLoginAttempt
 {
     public function successful(Login $event): void
     {
-        if ($event->guard !== 'web') {
+        if ($event->guard !== 'web' || Impersonation::switching()) {
             return;
         }
 
