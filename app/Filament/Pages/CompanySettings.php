@@ -61,6 +61,7 @@ class CompanySettings extends Page
             'espbi_enabled' => $setting->espbi_enabled ?? true,
             'sms_enabled' => $setting->sms_enabled ?? false,
             'sms_gateway_key' => null,
+            'calendar_slot_minutes' => CompanySetting::calendarSlotMinutes(),
             'private_key' => null,
             'mail_from_address' => $setting->mail_from_address ?? null,
             'mail_from_name' => $setting->mail_from_name ?? null,
@@ -72,6 +73,18 @@ class CompanySettings extends Page
     {
         return $schema
             ->components([
+                Section::make('Kalendorius')
+                    ->schema([
+                        Select::make('calendar_slot_minutes')
+                            ->label('Tinklelio žingsnis')
+                            ->options(collect(CompanySetting::CALENDAR_SLOT_OPTIONS)
+                                ->mapWithKeys(fn (int $minutes): array => [$minutes => $minutes.' min.'])
+                                ->all())
+                            ->required()
+                            ->native(false)
+                            ->helperText('Kas kiek minučių kalendoriuje rodomos laiko eilutės ir pririšamas vizito laikas.'),
+                    ]),
+
                 Section::make('Paštas')
                     ->description('2FA kodai ir slaptažodžio priminimai siunčiami per Resend. Siuntėjo adresas turi priklausyti Resend patvirtintam domenui.')
                     ->schema([
@@ -219,7 +232,7 @@ class CompanySettings extends Page
         $setting->save();
 
         $this->form->fill([
-            ...$setting->only(['name', 'jar', 'organization_id', 'ipr_reception_id', 'specialty_codes', 'environment', 'espbi_enabled', 'sms_enabled', 'mail_from_address', 'mail_from_name']),
+            ...$setting->only(['name', 'jar', 'organization_id', 'ipr_reception_id', 'specialty_codes', 'environment', 'espbi_enabled', 'sms_enabled', 'calendar_slot_minutes', 'mail_from_address', 'mail_from_name']),
             'sms_gateway_key' => null,
             'private_key' => null,
             'resend_api_key' => null,

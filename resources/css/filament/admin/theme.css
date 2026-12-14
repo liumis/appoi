@@ -390,20 +390,52 @@ html.fi,
     cursor: default;
 }
 
-.visit-calendar {
-    height: calc(100dvh - 16rem);
-}
-
 .visit-calendar.fc .fc-timegrid-slot {
-    height: var(--visit-slot-height, 1.5em) !important;
+    height: var(--visit-slot-height, 18px) !important;
     font-size: 0 !important;
     line-height: 0 !important;
 }
 
 .visit-calendar.fc .fc-timegrid-slot-label-frame {
     position: relative;
+    min-width: 2.5rem;
     height: 0 !important;
     overflow: visible;
+}
+
+.visit-calendar.fc .fc-timegrid col:first-child {
+    width: 2.75rem !important;
+}
+
+.visit-calendar.fc .fc-timegrid {
+    margin-bottom: 14px;
+}
+
+.visit-calendar.fc .fc-timegrid .fc-scrollgrid-section-body .fc-scroller-harness {
+    overflow: visible;
+}
+
+.visit-calendar.fc .fc-timegrid-slots tr:last-child .fc-timegrid-slot-label-frame::after {
+    content: var(--visit-day-end, "");
+    position: absolute;
+    top: var(--visit-slot-height, 18px);
+    right: 4px;
+    color: #222222;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.visit-calendar.fc-theme-standard td.fc-timegrid-slot {
+    border-top-color: #e6e6e6;
+}
+
+.visit-calendar.fc-theme-standard td.fc-timegrid-slot[data-time$=":00:00"] {
+    border-top-color: #8f8f8f;
+}
+
+.visit-calendar.fc td.fc-timegrid-slot-label[data-time$=":00:00"] .fc-timegrid-slot-label-cushion {
+    font-weight: 600;
 }
 
 .visit-calendar.fc .fc-timegrid-slot-label-cushion {
@@ -457,10 +489,19 @@ html.fi,
 }
 
 .visit-calendar .fc-visit {
+    height: 100%;
     padding: 1px 4px;
     line-height: 1.2;
     font-size: 11px;
     overflow: hidden;
+}
+
+.visit-calendar .fc-visit-time,
+.visit-calendar .fc-visit-title,
+.visit-calendar .fc-visit-phone {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
 .visit-calendar .fc-visit-time {
@@ -470,6 +511,7 @@ html.fi,
 .visit-calendar.fc .fc-event-main {
     position: relative;
     height: 100%;
+    overflow: hidden;
 }
 
 .visit-calendar.fc .fc-visit-mark {
@@ -1360,4 +1402,46 @@ html.fi,
 .fi-checkbox-input.fi-invalid,
 .fi-radio-input.fi-invalid {
     --tw-ring-color: #DC2626 !important;
+}
+
+.appoi-impersonation-banner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    padding: 0.5rem 1rem;
+    background: #EB8027;
+    color: #FFFFFF;
+    font-size: 0.875rem;
+}
+
+.appoi-impersonation-banner button {
+    padding: 0.25rem 0.75rem;
+    border: 1px solid #FFFFFF;
+    color: #FFFFFF;
+    font-weight: 500;
+}
+
+.appoi-impersonation-banner button:hover {
+    background: #FFFFFF;
+    color: #EB8027;
+}
+
+.visit-tooltip {
+    position: fixed;
+    z-index: 60;
+    max-width: 22rem;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid #8f8f8f;
+    background: #ffffff;
+    box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.18);
+    color: #222222;
+    font-size: 12px;
+    line-height: 1.35;
+    pointer-events: none;
+    overflow-wrap: anywhere;
+}
+
+.visit-tooltip strong {
+    font-weight: 700;
 }

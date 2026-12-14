@@ -106,6 +106,8 @@ class CalendarTest extends TestCase
         $this->visit($admin, $doctor, $otherCabinet, $customer, $type, '2026-11-17 11:00:00', '2026-11-17 11:30:00');
         $this->visit($admin, $doctor, $cabinet, $customer, $type, '2026-11-24 08:30:00', '2026-11-24 09:00:00');
 
+        $visible->update(['comment' => '  Atsinešti nuotrauką  ']);
+
         $this->actingAs($admin);
 
         $events = Livewire::test(Calendar::class)
@@ -119,6 +121,7 @@ class CalendarTest extends TestCase
         $this->assertSame((string) $visible->id, $events[0]['id']);
         $this->assertSame('Simonas Stankaitis', $events[0]['title']);
         $this->assertSame('+37062406328', $events[0]['extendedProps']['phone']);
+        $this->assertSame('Atsinešti nuotrauką', $events[0]['extendedProps']['comment']);
         $this->assertSame('#bd2f97', $events[0]['backgroundColor']);
         $this->assertTrue($events[0]['editable']);
     }

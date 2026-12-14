@@ -7,7 +7,7 @@
         <livewire:arrived-queue layout="list" wire:key="arrived-calendar" />
     @endif
 
-    <div wire:ignore id="visit-calendar" class="visit-calendar"></div>
+    <div wire:ignore id="visit-calendar" class="visit-calendar" data-slot-minutes="{{ \App\Models\CompanySetting::calendarSlotMinutes() }}"></div>
 
     @vite('resources/js/filament/calendar.js')
 

@@ -19,6 +19,7 @@ class CompanySetting extends Model
         'espbi_enabled',
         'sms_enabled',
         'sms_gateway_key',
+        'calendar_slot_minutes',
         'private_key',
         'mail_from_address',
         'mail_from_name',
@@ -41,7 +42,12 @@ class CompanySetting extends Model
         'espbi_enabled' => 'boolean',
         'sms_enabled' => 'boolean',
         'sms_gateway_key' => 'encrypted',
+        'calendar_slot_minutes' => 'integer',
     ];
+
+    public const CALENDAR_SLOT_OPTIONS = [10, 15, 20, 30, 60];
+
+    public const DEFAULT_CALENDAR_SLOT_MINUTES = 15;
 
     /**
      * @var array<string, bool>
@@ -86,6 +92,13 @@ class CompanySetting extends Model
         $key = static::query()->first()?->sms_gateway_key;
 
         return filled($key) ? $key : (config('sms.key') ?: null);
+    }
+
+    public static function calendarSlotMinutes(): int
+    {
+        $minutes = (int) static::query()->value('calendar_slot_minutes');
+
+        return in_array($minutes, static::CALENDAR_SLOT_OPTIONS, true) ? $minutes : static::DEFAULT_CALENDAR_SLOT_MINUTES;
     }
 
     public static function hasSavedSmsGatewayKey(): bool

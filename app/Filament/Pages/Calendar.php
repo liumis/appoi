@@ -26,6 +26,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Js;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Renderless;
 
 class Calendar extends Page
@@ -483,6 +484,7 @@ class Calendar extends Page
                 'arrived' => (bool) $visit->arrived,
                 'accepted' => (bool) $visit->accepted,
                 'storedEnd' => $storedEnd,
+                'comment' => filled($visit->comment) ? Str::limit(trim($visit->comment), 300) : null,
             ],
         ];
     }

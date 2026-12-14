@@ -58,4 +58,26 @@ class CompanySettingsTest extends TestCase
         $this->assertSame('training', $setting->environment);
         $this->assertStringContainsString('BEGIN PRIVATE KEY', $setting->private_key);
     }
+
+    public function test_calendar_slot_defaults_to_fifteen_minutes_and_can_be_changed(): void
+    {
+        $this->actingAs(User::factory()->create(['roles' => [UserRole::Admin]]));
+
+        $this->assertSame(15, CompanySetting::calendarSlotMinutes());
+        $this->get('/admin/calendar')->assertOk()->assertSee('data-slot-minutes="15"', false);
+
+        Livewire::test(CompanySettings::class)
+            ->assertSet('data.calendar_slot_minutes', 15)
+            ->fillForm(['calendar_slot_minutes' => '20'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(20, CompanySetting::calendarSlotMinutes());
+        $this->get('/admin/calendar')->assertOk()->assertSee('data-slot-minutes="20"', false);
+
+        Livewire::test(CompanySettings::class)
+            ->fillForm(['calendar_slot_minutes' => '7'])
+            ->call('save')
+            ->assertHasFormErrors(['calendar_slot_minutes']);
+    }
 }

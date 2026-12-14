@@ -79,15 +79,69 @@ function arrivedMark(arrived, accepted) {
     return '<span class="fc-visit-arrived" title="Atvyko"></span>'
 }
 
-function visitTitle(props) {
+function visitTime(event) {
+    const format = (date) => date.toLocaleTimeString('lt-LT', { hour: '2-digit', minute: '2-digit', hour12: false })
+
+    if (! event.start) {
+        return ''
+    }
+
+    return event.end ? `${format(event.start)} – ${format(event.end)}` : format(event.start)
+}
+
+function visitTooltipHtml(event) {
+    const props = event.extendedProps
+    const line = (value, bold = false) => value ? `<div>${bold ? `<strong>${escapeHtml(value)}</strong>` : escapeHtml(value)}</div>` : ''
+
     return [
-        props.type,
-        props.doctor,
-        props.cabinet,
-        informedLabel(props.informed),
-        props.accepted ? 'Priimtas' : (props.arrived ? 'Atvyko' : null),
-        props.storedEnd ? `Įrašyta pabaiga ${props.storedEnd}` : null,
-    ].filter(Boolean).join(' · ')
+        line(visitTime(event)),
+        line(event.title),
+        line(props.phone),
+        line(props.type, true),
+        line([props.doctor, props.cabinet].filter(Boolean).join(' · ')),
+        line(informedLabel(props.informed)),
+        line(props.accepted ? 'Priimtas' : (props.arrived ? 'Atvyko' : null)),
+        line(props.storedEnd ? `Įrašyta pabaiga ${props.storedEnd}` : null),
+        line(props.comment ? `Komentaras: ${props.comment}` : null),
+    ].join('')
+}
+
+const visitTooltip = {
+    el: null,
+
+    show(event, jsEvent) {
+        if (! this.el) {
+            this.el = document.createElement('div')
+            this.el.className = 'visit-tooltip'
+            document.body.appendChild(this.el)
+        }
+
+        this.el.innerHTML = visitTooltipHtml(event)
+        this.el.hidden = false
+        this.move(jsEvent)
+    },
+
+    move(jsEvent) {
+        if (! this.el || this.el.hidden) {
+            return
+        }
+
+        const gap = 14
+        const { offsetWidth: width, offsetHeight: height } = this.el
+        const left = Math.min(jsEvent.clientX + gap, window.innerWidth - width - 4)
+        const top = jsEvent.clientY + gap + height > window.innerHeight
+            ? jsEvent.clientY - height - gap
+            : jsEvent.clientY + gap
+
+        this.el.style.left = `${Math.max(4, left)}px`
+        this.el.style.top = `${Math.max(4, top)}px`
+    },
+
+    hide() {
+        if (this.el) {
+            this.el.hidden = true
+        }
+    },
 }
 
 window.initVisitCalendar = function (element, wire) {
@@ -97,20 +151,30 @@ window.initVisitCalendar = function (element, wire) {
 
     element.dataset.ready = '1'
 
+    const slotMinutes = Number(element.dataset.slotMinutes) || 15
+    const dayEnd = '19:00'
+
+    element.style.setProperty('--visit-day-end', `"${dayEnd}"`)
+
     const calendar = new Calendar(element, {
         plugins: [dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin],
         locale: ltLocale,
         initialView: isNarrowScreen() ? 'timeGridDay' : 'timeGridWeek',
         firstDay: 1,
         hiddenDays: [0],
-        height: 640,
+        height: 'auto',
         allDaySlot: false,
         nowIndicator: true,
         longPressDelay: 250,
         slotMinTime: '07:00:00',
-        slotMaxTime: '20:00:00',
-        slotDuration: '00:15:00',
-        slotLabelInterval: '00:30:00',
+        slotMaxTime: `${dayEnd}:00`,
+        slotDuration: { minutes: slotMinutes },
+        slotLabelInterval: { minutes: slotMinutes },
+        slotLabelFormat: {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+        },
         dayHeaderContent(arg) {
             if (! arg.view.type.startsWith('timeGrid')) {
                 return arg.text
@@ -142,10 +206,7 @@ window.initVisitCalendar = function (element, wire) {
             }
 
             const phone = escapeHtml(arg.event.extendedProps.phone)
-            const start = arg.event.start
-            const end = arg.event.end
-            const format = (date) => date.toLocaleTimeString('lt-LT', { hour: '2-digit', minute: '2-digit', hour12: false })
-            const time = arg.timeText || (start ? (end ? `${format(start)} – ${format(end)}` : format(start)) : '')
+            const time = arg.timeText || visitTime(arg.event)
             const informed = arg.event.extendedProps.informed
             const arrived = arg.event.extendedProps.arrived
             const accepted = arg.event.extendedProps.accepted
@@ -154,16 +215,25 @@ window.initVisitCalendar = function (element, wire) {
                 html: `<div class="fc-visit">${informedMark(informed)}${arrivedMark(arrived, accepted)}<div class="fc-visit-time">${escapeHtml(time)}</div><div class="fc-visit-title">${escapeHtml(arg.event.title)}</div>${phone ? `<div class="fc-visit-phone">${phone}</div>` : ''}</div>`,
             }
         },
-        eventDidMount(info) {
+        eventMouseEnter(info) {
             if (info.event.extendedProps.schedule) {
                 return
             }
 
-            const details = visitTitle(info.event.extendedProps)
-
-            if (details) {
-                info.el.title = details
-            }
+            visitTooltip.show(info.event, info.jsEvent)
+            info.el.onmousemove = (jsEvent) => visitTooltip.move(jsEvent)
+        },
+        eventMouseLeave() {
+            visitTooltip.hide()
+        },
+        eventWillUnmount() {
+            visitTooltip.hide()
+        },
+        eventDragStart() {
+            visitTooltip.hide()
+        },
+        eventResizeStart() {
+            visitTooltip.hide()
         },
         select(info) {
             wire.openCreate(info.startStr, info.endStr)
@@ -173,6 +243,8 @@ window.initVisitCalendar = function (element, wire) {
             if (info.event.extendedProps.schedule) {
                 return
             }
+
+            visitTooltip.hide()
 
             if (info.jsEvent.shiftKey && ! info.jsEvent.ctrlKey && ! info.jsEvent.metaKey) {
                 info.jsEvent.preventDefault()
@@ -204,9 +276,7 @@ window.initVisitCalendar = function (element, wire) {
             const next = saved || null
 
             info.event.setExtendedProp('informed', next)
-            replaceMark(info.el, next)
-            info.el.title = visitTitle(info.event.extendedProps)
-        } catch (error) {
+            replaceMark(info.el, next)        } catch (error) {
             replaceMark(info.el, previous)
         }
     }
@@ -218,9 +288,7 @@ window.initVisitCalendar = function (element, wire) {
             const saved = await wire.toggleArrived(info.event.id)
 
             info.event.setExtendedProp('arrived', Boolean(saved))
-            replaceArrived(info.el, Boolean(saved))
-            info.el.title = visitTitle(info.event.extendedProps)
-        } catch (error) {
+            replaceArrived(info.el, Boolean(saved))        } catch (error) {
             replaceArrived(info.el, previous)
         }
     }
@@ -267,33 +335,21 @@ window.initVisitCalendar = function (element, wire) {
     calendar.render()
     wire.on('calendar-refresh', () => calendar.refetchEvents())
 
-    let fittedHeight = 0
+    const minSlotHeight = 18
 
     const fitHeight = () => {
-        const top = element.getBoundingClientRect().top
-        const next = Math.max(280, Math.floor(window.innerHeight - top - 32))
-
-        if (next !== fittedHeight) {
-            fittedHeight = next
-            calendar.setOption('height', next)
-        }
-
-        const scroller = element.querySelector('.fc-scrollgrid-section-liquid .fc-scroller')
         const lanes = element.querySelectorAll('.fc-timegrid-slot-lane')
 
-        if (! scroller || ! lanes.length || scroller.clientHeight < 1) {
+        if (! lanes.length) {
             return
         }
 
-        let slot = scroller.clientHeight / lanes.length
+        const available = Math.max(280, window.innerHeight - element.getBoundingClientRect().top - 32)
+        const chrome = element.offsetHeight - lanes.length * lanes[0].offsetHeight
+        const slot = Math.max(minSlotHeight, Math.floor((available - chrome) / lanes.length))
+
         element.style.setProperty('--visit-slot-height', `${slot}px`)
-
-        const overflow = scroller.scrollHeight - scroller.clientHeight
-
-        if (overflow > 1) {
-            slot -= overflow / lanes.length
-            element.style.setProperty('--visit-slot-height', `${Math.max(slot, 8)}px`)
-        }
+        calendar.updateSize()
     }
 
     async function refreshNoteCounts() {
