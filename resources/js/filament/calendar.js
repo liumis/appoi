@@ -110,13 +110,17 @@ const visitTooltip = {
     el: null,
 
     show(event, jsEvent) {
+        this.showHtml(visitTooltipHtml(event), jsEvent)
+    },
+
+    showHtml(html, jsEvent) {
         if (! this.el) {
             this.el = document.createElement('div')
             this.el.className = 'visit-tooltip'
             document.body.appendChild(this.el)
         }
 
-        this.el.innerHTML = visitTooltipHtml(event)
+        this.el.innerHTML = html
         this.el.hidden = false
         this.move(jsEvent)
     },
@@ -352,6 +356,8 @@ window.initVisitCalendar = function (element, wire) {
         calendar.updateSize()
     }
 
+    let dayNotes = {}
+
     async function refreshNoteCounts() {
         const badges = [...element.querySelectorAll('.fc-day-note-count')]
         const dates = badges.map((badge) => badge.dataset.date).filter(Boolean)
@@ -360,12 +366,42 @@ window.initVisitCalendar = function (element, wire) {
             return
         }
 
-        const counts = await wire.noteCounts(dates)
+        const days = await wire.noteCounts(dates)
+
+        dayNotes = days
 
         badges.forEach((badge) => {
-            badge.textContent = counts[badge.dataset.date] ?? 0
+            const count = days[badge.dataset.date]?.count ?? 0
+
+            badge.textContent = count
+            badge.classList.toggle('has-notes', count > 0)
         })
     }
+
+    const dayNotesHtml = (date) => (dayNotes[date]?.notes ?? [])
+        .map((note) => `<div class="visit-tooltip-note">${note.author ? `<strong>${escapeHtml(note.author)}</strong><br>` : ''}${escapeHtml(note.message)}</div>`)
+        .join('')
+
+    element.addEventListener('mouseover', (event) => {
+        const badge = event.target.closest('.fc-day-note-count')
+        const html = badge ? dayNotesHtml(badge.dataset.date) : ''
+
+        if (html) {
+            visitTooltip.showHtml(html, event)
+        }
+    })
+
+    element.addEventListener('mousemove', (event) => {
+        if (event.target.closest('.fc-day-note-count')) {
+            visitTooltip.move(event)
+        }
+    })
+
+    element.addEventListener('mouseout', (event) => {
+        if (event.target.closest('.fc-day-note-count') && ! event.relatedTarget?.closest?.('.fc-day-note-count')) {
+            visitTooltip.hide()
+        }
+    })
 
     element.addEventListener('click', (event) => {
         const add = event.target.closest('.fc-day-note-add')
@@ -382,6 +418,7 @@ window.initVisitCalendar = function (element, wire) {
         if (count && Number(count.textContent) > 0) {
             event.preventDefault()
             event.stopPropagation()
+            visitTooltip.hide()
             wire.openDayNotes(count.dataset.date)
         }
     })

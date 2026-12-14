@@ -399,8 +399,10 @@ class CalendarTest extends TestCase
             ->instance()
             ->noteCounts(['2026-11-16', '2026-11-17']);
 
-        $this->assertSame(1, $counts['2026-11-16']);
-        $this->assertSame(0, $counts['2026-11-17']);
+        $this->assertSame(1, $counts['2026-11-16']['count']);
+        $this->assertSame('Laisva po pietų', $counts['2026-11-16']['notes'][0]['message']);
+        $this->assertSame(0, $counts['2026-11-17']['count']);
+        $this->assertSame([], $counts['2026-11-17']['notes']);
 
         Livewire::test(Calendar::class)
             ->call('deleteNote', $note->id);

@@ -588,6 +588,18 @@ html.fi,
     font-size: 9px;
 }
 
+.visit-calendar.fc .fc-day-note-count.has-notes {
+    background: #dc2626;
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.visit-tooltip-note + .visit-tooltip-note {
+    margin-top: 0.375rem;
+    padding-top: 0.375rem;
+    border-top: 1px solid #e6e6e6;
+}
+
 .schedule-calendar.fc .fc-event,
 .schedule-calendar.fc .fc-event-main {
     color: #ffffff;

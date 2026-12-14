@@ -271,7 +271,7 @@ class Calendar extends Page
 
     /**
      * @param  list<mixed>  $dates
-     * @return array<string, int>
+     * @return array<string, array{count: int, notes: list<array{author: ?string, message: string}>}>
      */
     #[Renderless]
     public function noteCounts(array $dates): array
@@ -281,10 +281,31 @@ class Calendar extends Page
             ->unique()
             ->values();
 
+        $notes = $days->isEmpty() ? collect() : Note::query()
+            ->with('user')
+            ->whereDate('date', '>=', $days->min())
+            ->whereDate('date', '<=', $days->max())
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn (Note $note): string => $note->date->toDateString());
+
         return $days
-            ->mapWithKeys(fn (string $date): array => [
-                $date => Note::query()->whereDate('date', $date)->count(),
-            ])
+            ->mapWithKeys(function (string $date) use ($notes): array {
+                $dayNotes = $notes->get($date, collect());
+
+                return [$date => [
+                    'count' => $dayNotes->count(),
+                    'notes' => $dayNotes
+                        ->map(fn (Note $note): array => [
+                            'author' => filled($note->name)
+                                ? trim($note->name.' '.($note->surname ?? ''))
+                                : $note->user?->listedName(),
+                            'message' => Str::limit(trim((string) $note->message), 200),
+                        ])
+                        ->values()
+                        ->all(),
+                ]];
+            })
             ->all();
     }
 

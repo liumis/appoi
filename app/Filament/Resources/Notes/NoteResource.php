@@ -41,6 +41,24 @@ class NoteResource extends Resource
 
     protected static ?int $navigationSort = 2;
 
+    public static function getNavigationBadge(): ?string
+    {
+        $format = fn (int $count): string => number_format($count, 0, ',', ' ');
+
+        return $format(Note::query()->whereDate('date', '>=', today())->count())
+            .'/'.$format(Note::query()->count());
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'gray';
+    }
+
+    public static function getNavigationBadgeTooltip(): ?string
+    {
+        return 'Būsimi / visi';
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema
