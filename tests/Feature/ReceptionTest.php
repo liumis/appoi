@@ -46,6 +46,8 @@ class ReceptionTest extends TestCase
         $this->visit($admin, $doctor, $second, $other, $type, '2026-11-22 10:00:00', '2026-11-22 10:30:00');
         $this->visit($admin, $doctor, $archived, $other, $type, '2026-11-21 11:00:00', '2026-11-21 11:30:00');
 
+        $visit->update(['comment' => 'Skauda dantį']);
+
         $this->actingAs($admin);
 
         $board = Livewire::test(Reception::class)
@@ -55,6 +57,9 @@ class ReceptionTest extends TestCase
             ->assertSee('Irūnas Litvinskas')
             ->assertDontSee('Simonas Stankaitis')
             ->assertSeeHtml('data-now-line')
+            ->assertSeeHtml('<strong>Plombavimas</strong>')
+            ->assertSee('Komentaras: Skauda dantį')
+            ->assertSee('10:00 – 10:30')
             ->instance()
             ->board();
 

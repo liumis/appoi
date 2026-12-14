@@ -59,7 +59,6 @@
                                         type="button"
                                         class="reception-visit {{ $visit['past'] ? 'is-past' : '' }} {{ $visit['current'] ? 'is-current' : '' }}"
                                         style="top: {{ $visit['top'] }}%; height: {{ $visit['height'] }}%; left: {{ $visit['left'] }}%; width: calc({{ $visit['width'] }}% - 2px); background: {{ $visit['color'] }}; color: {{ $visit['text'] }};"
-                                        title="{{ $visit['tooltip'] }}"
                                         @unless ($visit['locked'])
                                             data-visit="{{ $visit['id'] }}"
                                             data-start="{{ (int) $visit['startMin'] }}"
@@ -80,6 +79,15 @@
                                         @if ($visit['doctor'])
                                             <span class="reception-visit-doctor">{{ $visit['doctor'] }}</span>
                                         @endif
+                                        <template class="reception-tooltip">
+                                            @foreach ($visit['tooltip'] as $line)
+                                                @if ($line['bold'] ?? false)
+                                                    <div><strong>{{ $line['text'] }}</strong></div>
+                                                @else
+                                                    <div>{{ $line['text'] }}</div>
+                                                @endif
+                                            @endforeach
+                                        </template>
                                     </button>
                                 @endforeach
                             </div>
@@ -217,6 +225,63 @@
 
                 document.addEventListener('pointerup', finish)
                 document.addEventListener('pointercancel', finish)
+            }
+
+            if (! window.receptionTooltipInstalled) {
+                window.receptionTooltipInstalled = true
+                const tooltip = document.createElement('div')
+                tooltip.className = 'visit-tooltip'
+                tooltip.hidden = true
+                document.body.appendChild(tooltip)
+
+                const place = (event) => {
+                    const gap = 14
+                    const left = Math.min(event.clientX + gap, window.innerWidth - tooltip.offsetWidth - 4)
+                    const top = event.clientY + gap + tooltip.offsetHeight > window.innerHeight
+                        ? event.clientY - tooltip.offsetHeight - gap
+                        : event.clientY + gap
+
+                    tooltip.style.left = `${Math.max(4, left)}px`
+                    tooltip.style.top = `${Math.max(4, top)}px`
+                }
+
+                const hide = () => {
+                    tooltip.hidden = true
+                }
+
+                document.addEventListener('mouseover', (event) => {
+                    const visit = event.target.closest?.('.reception-visit')
+                    const content = visit?.querySelector('template.reception-tooltip')
+
+                    if (! content || visit.classList.contains('is-dragging')) {
+                        return hide()
+                    }
+
+                    tooltip.innerHTML = content.innerHTML
+                    tooltip.hidden = false
+                    place(event)
+                })
+
+                document.addEventListener('mousemove', (event) => {
+                    if (tooltip.hidden) {
+                        return
+                    }
+
+                    if (event.target.closest?.('.reception-visit.is-dragging')) {
+                        return hide()
+                    }
+
+                    place(event)
+                })
+
+                document.addEventListener('mouseout', (event) => {
+                    if (event.target.closest?.('.reception-visit') && ! event.relatedTarget?.closest?.('.reception-visit')) {
+                        hide()
+                    }
+                })
+
+                document.addEventListener('pointerdown', hide)
+                document.addEventListener('livewire:navigating', hide)
             }
 
             if (! window.receptionNowLine) {

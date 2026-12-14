@@ -14,6 +14,7 @@ use BackedEnum;
 use Filament\Pages\Page;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Livewire\Attributes\On;
 
 class Reception extends Page
@@ -290,12 +291,16 @@ class Reception extends Page
                 'color' => $color,
                 'text' => $this->textColor($color),
                 'tooltip' => collect([
-                    $visit->visitType?->name,
-                    $visit->doctor?->listedName(),
-                    $this->informedLabel($visit->customer_informed?->value),
-                    $visit->accepted ? 'Priimtas' : ($visit->arrived ? 'Atvyko' : null),
-                    $storedEnd ? 'Įrašyta pabaiga '.$storedEnd : null,
-                ])->filter()->implode(' · '),
+                    ['text' => $starts->format('H:i').' – '.$ends->format('H:i')],
+                    ['text' => $visit->customer?->displayName()],
+                    ['text' => PanelAccess::seesPhones() ? $visit->customer?->phone : null],
+                    ['text' => $visit->visitType?->name, 'bold' => true],
+                    ['text' => collect([$visit->doctor?->listedName(), $visit->cabinet?->listedName()])->filter()->implode(' · ')],
+                    ['text' => $this->informedLabel($visit->customer_informed?->value)],
+                    ['text' => $visit->accepted ? 'Priimtas' : ($visit->arrived ? 'Atvyko' : null)],
+                    ['text' => $storedEnd ? 'Įrašyta pabaiga '.$storedEnd : null],
+                    ['text' => filled($visit->comment) ? 'Komentaras: '.Str::limit(trim($visit->comment), 300) : null],
+                ])->filter(fn (array $line): bool => filled($line['text']))->values()->all(),
             ];
         }
 
