@@ -9,6 +9,19 @@
             <h2>{{ $board['label'] }}</h2>
         </div>
 
+        @if ($board['notes'] !== [])
+            <div class="reception-notes">
+                @foreach ($board['notes'] as $note)
+                    <div class="reception-note">
+                        @if ($note['author'])
+                            <strong>{{ $note['author'] }}</strong>
+                        @endif
+                        <span>{{ $note['message'] }}</span>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+
         <div class="arrived-reception">
             <livewire:arrived-queue layout="cabinets" :date="$board['date']" wire:key="arrived-reception-{{ $board['date'] }}" />
         </div>

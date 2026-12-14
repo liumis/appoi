@@ -794,6 +794,26 @@ html.fi,
     font-weight: 500;
 }
 
+.reception-notes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-bottom: 0.75rem;
+    border: 1px solid #e3e37a;
+    background: #f9f9c8;
+    padding: 0.5rem 0.75rem;
+    font-size: 13px;
+}
+
+.reception-note span {
+    white-space: pre-line;
+}
+
+.reception-note strong {
+    margin-right: 0.5rem;
+    font-weight: 600;
+}
+
 .reception-scroll {
     height: calc(100dvh - 13rem);
     overflow: auto;

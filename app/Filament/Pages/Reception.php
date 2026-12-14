@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Filament\Concerns\AuthorizesArea;
 use App\Filament\Pages\Concerns\ManagesVisits;
+use App\Models\Note;
 use App\Models\User;
 use App\Models\Visit;
 use App\Support\PanelAccess;
@@ -184,6 +185,18 @@ class Reception extends Page
             'today' => $today,
             'now' => ($today && $nowMinutes >= 0 && $nowMinutes <= $span) ? $nowMinutes / $span * 100 : null,
             'nowLabel' => $now->format('H:i'),
+            'notes' => Note::query()
+                ->with('user')
+                ->whereDate('date', $day->toDateString())
+                ->orderBy('id')
+                ->get()
+                ->map(fn (Note $note): array => [
+                    'author' => filled($note->name)
+                        ? trim($note->name.' '.($note->surname ?? ''))
+                        : $note->user?->listedName(),
+                    'message' => trim((string) $note->message),
+                ])
+                ->all(),
             'hours' => $this->marks($span, 30),
             'slots' => $this->marks($span, 15),
             'columns' => $cabinets

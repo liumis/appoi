@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Filament\Pages\Reception;
 use App\Models\Customer;
+use App\Models\Note;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitType;
@@ -73,6 +74,25 @@ class ReceptionTest extends TestCase
         $again = Livewire::test(Reception::class)->instance()->board();
 
         $this->assertNotContains($long->id, array_column($again['columns'][1]['visits'], 'id'));
+    }
+
+    public function test_notes_of_the_viewed_day_are_shown(): void
+    {
+        Carbon::setTestNow('2026-11-21 09:00:00');
+        $admin = User::factory()->create(['name' => 'Liudas', 'surname' => 'Admin', 'roles' => [UserRole::Admin]]);
+        Note::query()->create(['date' => '2026-11-21', 'user_id' => $admin->id, 'message' => 'Šiandien remontas']);
+        Note::query()->create(['date' => '2026-11-22', 'user_id' => $admin->id, 'message' => 'Rytoj laisva']);
+
+        $this->actingAs($admin);
+
+        Livewire::test(Reception::class)
+            ->assertSee('Šiandien remontas')
+            ->assertDontSee('Rytoj laisva')
+            ->call('nextDay')
+            ->assertSee('Rytoj laisva')
+            ->assertDontSee('Šiandien remontas')
+            ->call('nextDay')
+            ->assertDontSeeHtml('reception-notes');
     }
 
     public function test_clicking_a_visit_opens_the_calendar_form_and_a_slot_prefills_the_cabinet(): void
