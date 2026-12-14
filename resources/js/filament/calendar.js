@@ -337,6 +337,7 @@ window.initVisitCalendar = function (element, wire) {
     }
 
     calendar.render()
+    element.visitCalendar = calendar
     wire.on('calendar-refresh', () => calendar.refetchEvents())
 
     const minSlotHeight = 18

@@ -88,6 +88,39 @@ class CalendarTest extends TestCase
             ->assertJs('document.title = '.Js::from('Kalendorius - appIO'));
     }
 
+    public function test_events_can_be_filtered_by_patient_found_by_name_or_phone(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $doctor = User::factory()->create(['name' => 'Agnė', 'surname' => 'Markevičienė', 'roles' => [UserRole::Doctor]]);
+        $cabinet = User::factory()->create(['roles' => [UserRole::Room]]);
+        $customer = Customer::query()->create(['name' => 'Simonas', 'surname' => 'Stankaitis', 'phone' => '+37062406328']);
+        $other = Customer::query()->create(['name' => 'Irūnas', 'surname' => 'Litvinskas', 'phone' => '862264526']);
+        $type = VisitType::query()->create(['name' => 'Plombavimas', 'color' => '#bd2f97', 'default_time' => 30]);
+
+        $visit = $this->visit($admin, $doctor, $cabinet, $customer, $type, '2026-11-17 08:30:00', '2026-11-17 09:15:00');
+        $this->visit($admin, $doctor, $cabinet, $other, $type, '2026-11-17 10:00:00', '2026-11-17 10:30:00');
+
+        $find = fn (string $search, bool $phones = true): array => Customer::query()
+            ->matchingSearch($search, $phones)
+            ->pluck('id')
+            ->all();
+
+        $this->assertSame([$customer->id], $find('Simonas Stank'));
+        $this->assertSame([$customer->id], $find('stankaitis simon'));
+        $this->assertSame([$customer->id], $find('862406328'));
+        $this->assertSame([$customer->id], $find('+370 624'));
+        $this->assertSame([$other->id], $find('+37062264526'));
+        $this->assertSame([], $find('62406328', false));
+
+        $this->actingAs($admin);
+
+        $page = Livewire::test(Calendar::class)->set('filters.customer_id', $customer->id);
+        $events = $page->instance()->events('2026-11-16T00:00:00', '2026-11-22T00:00:00');
+
+        $this->assertSame([(string) $visit->id], array_column($events, 'id'));
+        $page->assertSee('Paciento vizitai')->assertSee('2026-11-17 08:30 · Agnė Markevičienė');
+    }
+
     public function test_events_can_be_filtered_by_doctor_and_cabinet(): void
     {
         $admin = User::factory()->create([

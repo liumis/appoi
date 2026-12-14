@@ -7,8 +7,10 @@ use App\Enums\ScheduleType;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Filament\Concerns\AuthorizesArea;
+use App\Filament\Forms\InlineCustomer;
 use App\Filament\Pages\Concerns\ManagesDayNotes;
 use App\Filament\Pages\Concerns\ManagesVisits;
+use App\Models\Customer;
 use App\Models\Note;
 use App\Models\User;
 use App\Models\Visit;
@@ -53,11 +55,12 @@ class Calendar extends Page
     protected string $view = 'filament.pages.calendar';
 
     /**
-     * @var array{doctor_id: array<int|string>, cabinet_id: array<int|string>, show_archived_doctors: bool}
+     * @var array{doctor_id: array<int|string>, cabinet_id: array<int|string>, customer_id: int|string|null, show_archived_doctors: bool}
      */
     public array $filters = [
         'doctor_id' => [],
         'cabinet_id' => [],
+        'customer_id' => null,
         'show_archived_doctors' => false,
     ];
 
@@ -75,7 +78,7 @@ class Calendar extends Page
     public function filtersForm(Schema $schema): Schema
     {
         return $schema
-            ->columns(2)
+            ->columns(3)
             ->statePath('filters')
             ->live()
             ->components([
@@ -104,7 +107,66 @@ class Calendar extends Page
                     ->searchable()
                     ->placeholder('Visi')
                     ->native(false),
+
+                Select::make('customer_id')
+                    ->label('Pacientas')
+                    ->searchable()
+                    ->searchPrompt(PanelAccess::seesPhones() ? 'Vardas, pavardė arba telefonas' : 'Vardas arba pavardė')
+                    ->noSearchResultsMessage('Pacientų nerasta')
+                    ->getSearchResultsUsing(fn (string $search): array => Customer::query()
+                        ->matchingSearch($search, PanelAccess::seesPhones())
+                        ->orderBy('surname')
+                        ->orderBy('name')
+                        ->limit(30)
+                        ->get()
+                        ->mapWithKeys(fn (Customer $customer): array => [$customer->id => InlineCustomer::optionLabel($customer)])
+                        ->all())
+                    ->getOptionLabelUsing(fn (mixed $value): ?string => ($customer = Customer::query()->find($value))
+                        ? InlineCustomer::optionLabel($customer)
+                        : null)
+                    ->placeholder('Visi')
+                    ->native(false),
             ]);
+    }
+
+    /**
+     * @return list<array{date: string, label: string, upcoming: bool}>
+     */
+    public function patientVisits(): array
+    {
+        $customer = $this->filters['customer_id'] ?? null;
+
+        if (blank($customer)) {
+            return [];
+        }
+
+        $query = fn (): Builder => Visit::query()
+            ->forCurrentUser()
+            ->with('doctor')
+            ->where('customer_id', $customer);
+        $today = today();
+
+        $past = $query()
+            ->where('visit_starts', '<', $today)
+            ->orderByDesc('visit_starts')
+            ->limit(5)
+            ->get()
+            ->reverse();
+        $upcoming = $query()
+            ->where('visit_starts', '>=', $today)
+            ->orderBy('visit_starts')
+            ->limit(10)
+            ->get();
+
+        return $past->concat($upcoming)
+            ->map(fn (Visit $visit): array => [
+                'date' => $visit->visit_starts->toDateString(),
+                'label' => $visit->visit_starts->format('Y-m-d H:i')
+                    .(($doctor = $visit->doctor?->listedName()) ? ' · '.$doctor : ''),
+                'upcoming' => $visit->visit_starts->greaterThanOrEqualTo($today),
+            ])
+            ->values()
+            ->all();
     }
 
     public function updatedFilters(): void
@@ -170,6 +232,7 @@ class Calendar extends Page
             ->where('visit_ends', '>', $rangeStart)
             ->when($doctorIds !== [], fn (Builder $query) => $query->whereIn('doctor_id', $doctorIds))
             ->when($cabinetIds !== [], fn (Builder $query) => $query->whereIn('cabinet_id', $cabinetIds))
+            ->when(filled($this->filters['customer_id'] ?? null), fn (Builder $query) => $query->where('customer_id', $this->filters['customer_id']))
             ->orderBy('visit_starts')
             ->get()
             ->map(fn (Visit $visit): array => $this->eventPayload($visit))

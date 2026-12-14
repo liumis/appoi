@@ -1469,6 +1469,39 @@ html.fi,
     color: #EB8027;
 }
 
+.calendar-patient-visits {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 1rem;
+    font-size: 12px;
+    color: #6b7280;
+}
+
+.calendar-patient-visits-title {
+    font-weight: 600;
+    color: #222222;
+}
+
+.calendar-patient-visits button {
+    border: 1px solid #c9c9c9;
+    background: #f3f4f6;
+    color: #6b7280;
+    padding: 0.2rem 0.5rem;
+    cursor: pointer;
+}
+
+.calendar-patient-visits button.is-upcoming {
+    border-color: #222222;
+    background: #ffffff;
+    color: #222222;
+}
+
+.calendar-patient-visits button:hover {
+    border-color: #222222;
+}
+
 .visit-tooltip {
     position: fixed;
     z-index: 60;

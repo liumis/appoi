@@ -69,6 +69,40 @@ class Customer extends Model
         });
     }
 
+    /**
+     * Every word must match the name, surname or, when allowed, the phone (8xxx and 370xxx are interchangeable).
+     */
+    public function scopeMatchingSearch(Builder $query, string $search, bool $withPhone = true): Builder
+    {
+        $words = preg_split('/\s+/u', trim($search), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        foreach ($words as $word) {
+            $digits = preg_replace('/\D/', '', $word);
+            $phones = [];
+
+            if ($withPhone && strlen($digits) >= 3) {
+                $phones[] = $digits;
+
+                if (str_starts_with($digits, '8') && strlen($digits) > 3) {
+                    $phones[] = '370'.substr($digits, 1);
+                } elseif (str_starts_with($digits, '370') && strlen($digits) > 5) {
+                    $phones[] = '8'.substr($digits, 3);
+                }
+            }
+
+            $query->where(function (Builder $query) use ($word, $phones): void {
+                $query->where('name', 'like', '%'.$word.'%')
+                    ->orWhere('surname', 'like', '%'.$word.'%');
+
+                foreach ($phones as $phone) {
+                    $query->orWhere('phone', 'like', '%'.$phone.'%');
+                }
+            });
+        }
+
+        return $query;
+    }
+
     public function visits(): HasMany
     {
         return $this->hasMany(Visit::class);
