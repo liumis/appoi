@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\UserRole;
 use App\Filament\Auth\Login;
 use App\Filament\Pages\Calendar;
 use App\Filament\Resources\Users\Pages\EditUser;
@@ -56,6 +57,56 @@ class AllowedIpSessionTest extends TestCase
             ->assertRedirect(Filament::getLoginUrl());
 
         $this->assertGuest();
+    }
+
+    public function test_a_custom_session_length_overrides_the_default(): void
+    {
+        $user = User::factory()->create(['session_days' => 7]);
+
+        $this->actingAs($user)
+            ->withSession(['auth.login_at' => now()->subDays(6)->toIso8601String()])
+            ->get('/admin')
+            ->assertRedirect(Calendar::getUrl());
+
+        $this->assertAuthenticatedAs($user);
+
+        $this->withSession(['auth.login_at' => now()->subDays(8)->toIso8601String()])
+            ->get('/admin')
+            ->assertRedirect(Filament::getLoginUrl());
+
+        $this->assertGuest();
+    }
+
+    public function test_a_custom_session_length_can_shorten_an_ip_restricted_session(): void
+    {
+        $user = User::factory()->create([
+            'allowed_ips' => ['203.0.113.10'],
+            'session_days' => 30,
+        ]);
+
+        $this->assertSame(30, $user->sessionDays());
+
+        $user->update(['session_days' => null]);
+
+        $this->assertSame(365, $user->fresh()->sessionDays());
+    }
+
+    public function test_an_admin_sets_the_session_length_in_the_user_form(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $doctor = User::factory()->create(['roles' => [UserRole::Doctor]]);
+
+        $this->actingAs($admin);
+
+        Livewire::test(EditUser::class, ['record' => $doctor->getKey()])
+            ->fillForm(['session_days' => 400])
+            ->call('save')
+            ->assertHasFormErrors(['session_days'])
+            ->fillForm(['session_days' => 14])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(14, $doctor->fresh()->session_days);
     }
 
     public function test_an_ip_restricted_user_is_signed_out_from_another_address(): void

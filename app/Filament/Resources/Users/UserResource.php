@@ -89,7 +89,7 @@ class UserResource extends Resource
                     ->label('Leidžiami IP')
                     ->rows(3)
                     ->columnSpanFull()
-                    ->helperText('Po vieną IP eilutėje. Tuščia — galima jungtis iš bet kur, sesija galioja 1 dieną. Nurodžius IP, jungtis galima tik iš jų, o sesija galioja 365 dienas.')
+                    ->helperText('Po vieną IP eilutėje. Tuščia — galima jungtis iš bet kur, sesija galioja 1 dieną. Nurodžius IP, jungtis galima tik iš jų, o sesija galioja 365 dienas (jei nenurodyta kitaip žemiau).')
                     ->formatStateUsing(fn (mixed $state): string => is_array($state) ? implode("\n", $state) : (string) $state)
                     ->dehydrateStateUsing(function (mixed $state): ?array {
                         $ips = User::normalizeAllowedIps($state);
@@ -107,6 +107,14 @@ class UserResource extends Resource
                             }
                         },
                     ]),
+
+                TextInput::make('session_days')
+                    ->label('Sesijos / 2FA galiojimas (d.)')
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(User::MAX_SESSION_DAYS)
+                    ->placeholder('Automatiškai')
+                    ->helperText('Po kiek dienų reikės prisijungti iš naujo (ir vėl įvesti 2FA kodą). Tuščia — automatiškai: 1 diena, o su leidžiamais IP — 365 dienos.'),
 
                 Select::make('status')
                     ->label('Būsena')

@@ -41,6 +41,7 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
         'espbi_pin',
         'color',
         'allowed_ips',
+        'session_days',
         'password',
     ];
 
@@ -65,6 +66,7 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
             'status' => UserStatus::class,
             'roles' => AsEnumCollection::of(UserRole::class),
             'allowed_ips' => 'array',
+            'session_days' => 'integer',
             'session_version' => 'integer',
         ];
     }
@@ -189,9 +191,15 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
         return $this->allowedIpList() !== [];
     }
 
+    public const MAX_SESSION_DAYS = 365;
+
     public function sessionDays(): int
     {
-        return $this->hasIpRestriction() ? 365 : 1;
+        if ($this->session_days > 0) {
+            return min($this->session_days, self::MAX_SESSION_DAYS);
+        }
+
+        return $this->hasIpRestriction() ? self::MAX_SESSION_DAYS : 1;
     }
 
     public function allowsIp(?string $ip): bool
