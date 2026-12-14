@@ -6,6 +6,7 @@ use App\Enums\CustomerInformed;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Filament\Concerns\AuthorizesArea;
+use App\Filament\Pages\Concerns\ManagesDayNotes;
 use App\Filament\Pages\Concerns\ManagesVisits;
 use App\Models\Note;
 use App\Models\User;
@@ -21,6 +22,7 @@ use Livewire\Attributes\On;
 class Reception extends Page
 {
     use AuthorizesArea;
+    use ManagesDayNotes;
     use ManagesVisits;
 
     protected static function accessArea(): string
@@ -188,15 +190,8 @@ class Reception extends Page
             'notes' => Note::query()
                 ->with('user')
                 ->whereDate('date', $day->toDateString())
-                ->orderBy('id')
-                ->get()
-                ->map(fn (Note $note): array => [
-                    'author' => filled($note->name)
-                        ? trim($note->name.' '.($note->surname ?? ''))
-                        : $note->user?->listedName(),
-                    'message' => trim((string) $note->message),
-                ])
-                ->all(),
+                ->latest('id')
+                ->get(),
             'hours' => $this->marks($span, 30),
             'slots' => $this->marks($span, 15),
             'columns' => $cabinets

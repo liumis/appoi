@@ -92,7 +92,22 @@ class ReceptionTest extends TestCase
             ->assertSee('Rytoj laisva')
             ->assertDontSee('Šiandien remontas')
             ->call('nextDay')
-            ->assertDontSeeHtml('reception-notes');
+            ->assertDontSeeHtml('reception-notes')
+            ->mountAction('createNote', ['date' => '2026-11-23'])
+            ->fillForm(['message' => 'Naujas pranešimas'])
+            ->callMountedAction()
+            ->assertHasNoFormErrors()
+            ->assertSee('Naujas pranešimas');
+
+        $note = Note::query()->where('message', 'Naujas pranešimas')->first();
+
+        $this->assertSame('2026-11-23', $note->date->toDateString());
+
+        Livewire::test(Reception::class)
+            ->call('deleteNote', $note->id)
+            ->assertDontSee('Naujas pranešimas');
+
+        $this->assertNull($note->fresh());
     }
 
     public function test_clicking_a_visit_opens_the_calendar_form_and_a_slot_prefills_the_cabinet(): void

@@ -370,16 +370,11 @@ window.initVisitCalendar = function (element, wire) {
 
         dayNotes = days
 
-        const now = new Date()
-        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-
         badges.forEach((badge) => {
             const count = days[badge.dataset.date]?.count ?? 0
 
             badge.textContent = count
-            badge.classList.toggle('has-notes', count > 0)
-            badge.classList.toggle('is-past', badge.dataset.date < today)
-        })
+            badge.classList.toggle('has-notes', count > 0)        })
     }
 
     const dayNotesHtml = (date) => (dayNotes[date]?.notes ?? [])

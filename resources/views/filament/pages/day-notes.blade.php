@@ -65,7 +65,7 @@
                     this.save()
                 },
             }"
-            style="display: flex; align-items: flex-start; gap: 0.75rem; border: 1px solid #c9c9c9; padding: 0.6rem 0.75rem;"
+            style="display: flex; align-items: flex-start; gap: 0.75rem; border: 1px solid #c9c9c9; background: #ffffff; padding: 0.6rem 0.75rem;"
         >
             <div x-ref="editor" style="flex: 1; min-width: 0;" @dblclick="open()" @focusout="leave($event)">
                 <div x-show="!editing" title="Dukart spustelėkite, kad pakeistumėte" style="font-weight: 600;">

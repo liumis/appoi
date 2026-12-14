@@ -7,18 +7,13 @@
             <button type="button" wire:click="goToday">Šiandien</button>
             <button type="button" wire:click="nextDay">Pirmyn</button>
             <h2>{{ $board['label'] }}</h2>
+            <button type="button" class="reception-note-add" wire:click="openNote('{{ $board['date'] }}')">+ Pranešimas</button>
         </div>
 
-        @if ($board['notes'] !== [])
-            <div class="reception-notes">
-                @foreach ($board['notes'] as $note)
-                    <div class="reception-note">
-                        @if ($note['author'])
-                            <strong>{{ $note['author'] }}</strong>
-                        @endif
-                        <span>{{ $note['message'] }}</span>
-                    </div>
-                @endforeach
+        @if ($board['notes']->isNotEmpty())
+            <div class="reception-notes" wire:key="reception-notes-{{ $board['date'] }}">
+                <div class="reception-notes-heading">Dienos pranešimai ({{ $board['notes']->count() }})</div>
+                @include('filament.pages.day-notes', ['notes' => $board['notes']])
             </div>
         @endif
 
