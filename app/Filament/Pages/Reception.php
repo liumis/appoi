@@ -73,7 +73,7 @@ class Reception extends Page
         $room = User::query()
             ->whereKey($cabinet)
             ->whereJsonContains('roles', UserRole::Room->value)
-            ->where('status', UserStatus::Active->value)
+            ->where('status', '!=', UserStatus::Archived->value)
             ->exceptAdministrators()
             ->first();
         $minute = (int) $minute;
@@ -167,7 +167,7 @@ class Reception extends Page
         $nowMinutes = ($now->hour * 60 + $now->minute + $now->second / 60) - self::DAY_START;
         $cabinets = User::query()
             ->whereJsonContains('roles', UserRole::Room->value)
-            ->where('status', UserStatus::Active->value)
+            ->where('status', '!=', UserStatus::Archived->value)
             ->exceptAdministrators()
             ->ordered()
             ->get();

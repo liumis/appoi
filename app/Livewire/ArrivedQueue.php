@@ -87,7 +87,7 @@ class ArrivedQueue extends Component
 
         return User::query()
             ->whereJsonContains('roles', UserRole::Room->value)
-            ->where('status', UserStatus::Active->value)
+            ->where('status', '!=', UserStatus::Archived->value)
             ->exceptAdministrators()
             ->ordered()
             ->get()

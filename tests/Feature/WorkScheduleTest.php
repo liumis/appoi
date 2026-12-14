@@ -29,12 +29,14 @@ class WorkScheduleTest extends TestCase
             'roles' => [UserRole::Doctor],
         ]);
         $room = User::factory()->create(['roles' => [UserRole::Room]]);
+        $disabled = User::factory()->create(['roles' => [UserRole::Doctor], 'status' => UserStatus::Disabled]);
+        $archived = User::factory()->create(['roles' => [UserRole::Doctor], 'status' => UserStatus::Archived]);
 
         $this->actingAs($admin);
 
         Livewire::test(WorkSchedules::class)
-            ->assertCanSeeTableRecords([$doctor])
-            ->assertCanNotSeeTableRecords([$admin, $room]);
+            ->assertCanSeeTableRecords([$doctor, $disabled])
+            ->assertCanNotSeeTableRecords([$admin, $room, $archived]);
     }
 
     public function test_a_schedule_can_be_drawn_moved_cloned_and_removed(): void

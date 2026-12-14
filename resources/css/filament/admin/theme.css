@@ -789,6 +789,15 @@ html.fi,
     font-weight: 500;
 }
 
+.fi-ta-row.note-row-past {
+    background: #f3f4f6;
+}
+
+.fi-ta-row.note-row-past .fi-ta-text-item,
+.fi-ta-row.note-row-past .fi-ta-text {
+    color: #9ca3af;
+}
+
 .reception-notes {
     margin-bottom: 0.75rem;
     border: 2px solid #dc2626;

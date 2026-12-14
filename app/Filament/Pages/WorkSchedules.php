@@ -86,7 +86,7 @@ class WorkSchedules extends Page implements HasTable
     private function doctors(): Builder
     {
         return User::query()
-            ->where('status', UserStatus::Active)
+            ->where('status', '!=', UserStatus::Archived->value)
             ->whereJsonContains('roles', UserRole::Doctor->value)
             ->exceptAdministrators();
     }

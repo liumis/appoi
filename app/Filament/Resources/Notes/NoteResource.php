@@ -124,6 +124,7 @@ class NoteResource extends Resource
                     ->searchable(),
             ])
             ->defaultSort('date', 'desc')
+            ->recordClasses(fn (Note $record): ?string => $record->date?->lt(today()) ? 'note-row-past' : null)
             ->recordActions([
                 EditAction::make(),
                 DeleteAction::make(),
