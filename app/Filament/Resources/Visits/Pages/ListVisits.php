@@ -18,6 +18,7 @@ use Filament\Schemas\Components\RenderHook;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\Column;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
@@ -137,13 +138,31 @@ class ListVisits extends ListRecords
             ->components([
                 View::make('filament.visits.print-sheet')
                     ->visible(fn (): bool => $this->printing)
-                    ->viewData(fn (): array => $this->printing ? [
-                        'visits' => $this->printSheetVisits(),
-                        'meta' => $this->printMeta(),
-                    ] : [
-                        'visits' => collect(),
-                        'meta' => '',
-                    ]),
+                    ->viewData(function (): array {
+                        if (! $this->printing) {
+                            return [
+                                'columns' => [],
+                                'rows' => [],
+                                'count' => 0,
+                                'meta' => '',
+                            ];
+                        }
+
+                        $visits = $this->printSheetVisits();
+                        $columns = $this->printColumns();
+
+                        return [
+                            'columns' => $columns,
+                            'rows' => $visits
+                                ->map(fn (Visit $visit): array => array_map(
+                                    fn (array $column): string => $this->printCell($visit, $column['name']),
+                                    $columns,
+                                ))
+                                ->all(),
+                            'count' => $visits->count(),
+                            'meta' => $this->printMeta(),
+                        ];
+                    }),
                 RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE),
                 EmbeddedTable::make(),
                 $this->getTabsContentComponent(),
@@ -168,6 +187,57 @@ class ListVisits extends ListRecords
         return $this->getFilteredSortedTableQuery()
             ->limit(self::PRINT_LIMIT)
             ->get();
+    }
+
+    /**
+     * @return list<array{name: string, label: string, width: string, nowrap: bool}>
+     */
+    private function printColumns(): array
+    {
+        $weights = [
+            'visit_starts' => 12,
+            'visit_ends' => 12,
+            'customer.name' => 16,
+            'doctor.name' => 14,
+            'cabinet.name' => 10,
+            'visitType.name' => 12,
+            'customer_informed' => 12,
+            'comment' => 22,
+            'created_at' => 12,
+            'updated_at' => 12,
+        ];
+
+        $columns = collect($this->getTable()->getColumns())
+            ->filter(fn (Column $column): bool => $column->isVisible() && ! $column->isToggledHidden())
+            ->values();
+
+        $total = max(1, $columns->sum(fn (Column $column): int => $weights[$column->getName()] ?? 12));
+
+        return $columns
+            ->map(fn (Column $column): array => [
+                'name' => $column->getName(),
+                'label' => (string) $column->getLabel(),
+                'width' => round((($weights[$column->getName()] ?? 12) / $total) * 100, 2).'%',
+                'nowrap' => in_array($column->getName(), ['visit_starts', 'visit_ends', 'created_at', 'updated_at'], true),
+            ])
+            ->all();
+    }
+
+    private function printCell(Visit $visit, string $column): string
+    {
+        return match ($column) {
+            'visit_starts' => $visit->visit_starts?->format('Y-m-d H:i') ?? '',
+            'visit_ends' => $visit->visit_ends?->format('Y-m-d H:i') ?? '',
+            'customer.name' => $visit->customer?->displayName() ?? '—',
+            'doctor.name' => $visit->doctor?->listedName() ?? '—',
+            'cabinet.name' => $visit->cabinet?->listedName() ?? '—',
+            'visitType.name' => $visit->visitType?->name ?? '—',
+            'customer_informed' => $visit->customer_informed?->getLabel() ?? '—',
+            'comment' => (string) ($visit->comment ?? ''),
+            'created_at' => $visit->created_at?->format('Y-m-d H:i') ?? '',
+            'updated_at' => $visit->updated_at?->format('Y-m-d H:i') ?? '',
+            default => '',
+        };
     }
 
     private function printMeta(): string

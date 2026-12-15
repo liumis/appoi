@@ -160,7 +160,8 @@ class VisitResource extends Resource
 
                 TextColumn::make('doctor.name')
                     ->label('Gydytojas')
-                    ->formatStateUsing(fn (Visit $record): string => $record->doctor?->listedName() ?? '—'),
+                    ->formatStateUsing(fn (Visit $record): string => $record->doctor?->listedName() ?? '—')
+                    ->toggleable(),
 
                 TextColumn::make('cabinet.name')
                     ->label('Kabinetas')
@@ -169,12 +170,14 @@ class VisitResource extends Resource
 
                 TextColumn::make('visitType.name')
                     ->label('Tipas')
-                    ->badge(),
+                    ->badge()
+                    ->toggleable(),
 
                 TextColumn::make('customer_informed')
                     ->label('Patvirtinimas')
                     ->badge()
-                    ->placeholder('—'),
+                    ->placeholder('—')
+                    ->toggleable(),
 
                 TextColumn::make('comment')
                     ->label('Komentaras')

@@ -242,6 +242,57 @@ class VisitListTest extends TestCase
             ->assertDontSeeHtml('class="visit-print-sheet"');
     }
 
+    public function test_print_sheet_includes_only_the_checked_columns(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $doctor = User::factory()->create(['name' => 'Agnė', 'surname' => 'Markevičienė', 'roles' => [UserRole::Doctor]]);
+        $cabinet = User::factory()->create(['name' => '1.', 'roles' => [UserRole::Room]]);
+        $patient = Customer::query()->create(['name' => 'Simonas', 'surname' => 'Stankaitis']);
+        $type = VisitType::query()->create(['name' => 'Plombavimas', 'color' => '#bd2f97', 'default_time' => 30]);
+
+        $this->visit($admin, $doctor, $cabinet, $patient, $type, '2026-11-17 08:30:00', '2026-11-17 09:15:00');
+
+        $this->actingAs($admin);
+
+        $this->assertSame('Stulpeliai', __('filament-tables::table.column_manager.heading'));
+        $this->assertSame('Taikyti stulpelius', __('filament-tables::table.column_manager.actions.apply.label'));
+        $this->assertSame('Atstatyti', __('filament-tables::table.column_manager.actions.reset.label'));
+        $this->assertSame('Ieškoti', __('filament-tables::table.fields.search.placeholder'));
+
+        $list = Livewire::test(ListVisits::class)
+            ->set('activeTab', 'past');
+
+        $columns = $list->instance()->tableColumns;
+
+        foreach ($columns as $column) {
+            if ($column['name'] === 'visit_starts') {
+                $this->assertFalse($column['isToggleable']);
+            }
+
+            if (in_array($column['name'], ['doctor.name', 'visitType.name', 'customer_informed'], true)) {
+                $this->assertTrue($column['isToggleable']);
+            }
+        }
+
+        foreach ($columns as &$column) {
+            if (in_array($column['name'], ['doctor.name', 'visitType.name', 'customer_informed'], true)) {
+                $column['isToggled'] = false;
+            }
+        }
+        unset($column);
+
+        $list->set('tableColumns', $columns)
+            ->call('applyTableColumnManager')
+            ->call('printVisits')
+            ->assertSeeHtml('class="visit-print-sheet"')
+            ->assertSeeHtml('>Pradžia</th>')
+            ->assertSeeHtml('>Pacientas</th>')
+            ->assertDontSeeHtml('>Gydytojas</th>')
+            ->assertDontSeeHtml('>Tipas</th>')
+            ->assertDontSeeHtml('>Patvirtinimas</th>')
+            ->assertSee('Simonas Stankaitis');
+    }
+
     public function test_print_sheet_is_not_prepared_when_the_list_is_empty(): void
     {
         $admin = User::factory()->create(['roles' => [UserRole::Admin]]);

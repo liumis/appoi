@@ -1593,14 +1593,6 @@ html.fi,
         line-height: 1.25;
     }
 
-    .visit-print-table .col-when { width: 11%; }
-    .visit-print-table .col-patient { width: 15%; }
-    .visit-print-table .col-person { width: 13%; }
-    .visit-print-table .col-room { width: 8%; }
-    .visit-print-table .col-type { width: 12%; }
-    .visit-print-table .col-status { width: 11%; }
-    .visit-print-table .col-comment { width: 19%; }
-
     .visit-print-table th,
     .visit-print-table td {
         border: 1px solid #222;
@@ -1619,7 +1611,7 @@ html.fi,
         overflow-wrap: normal;
     }
 
-    .visit-print-table td:nth-child(-n + 2) {
+    .visit-print-table .is-nowrap {
         white-space: nowrap;
     }
 

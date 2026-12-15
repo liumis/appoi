@@ -7,41 +7,26 @@
     })"
 >
     <h1>Vizitai</h1>
-    <p>{{ $meta }} · {{ $visits->count() }}</p>
+    <p>{{ $meta }} · {{ $count }}</p>
     <table class="visit-print-table">
         <colgroup>
-            <col class="col-when">
-            <col class="col-when">
-            <col class="col-patient">
-            <col class="col-person">
-            <col class="col-room">
-            <col class="col-type">
-            <col class="col-status">
-            <col class="col-comment">
+            @foreach ($columns as $column)
+                <col style="width: {{ $column['width'] }}">
+            @endforeach
         </colgroup>
         <thead>
             <tr>
-                <th>Pradžia</th>
-                <th>Pabaiga</th>
-                <th>Pacientas</th>
-                <th>Gydytojas</th>
-                <th>Kabinetas</th>
-                <th>Tipas</th>
-                <th>Patvirtinimas</th>
-                <th>Komentaras</th>
+                @foreach ($columns as $column)
+                    <th @class(['is-nowrap' => $column['nowrap']])>{{ $column['label'] }}</th>
+                @endforeach
             </tr>
         </thead>
         <tbody>
-            @foreach ($visits as $visit)
+            @foreach ($rows as $row)
                 <tr>
-                    <td>{{ $visit->visit_starts?->format('Y-m-d H:i') }}</td>
-                    <td>{{ $visit->visit_ends?->format('Y-m-d H:i') }}</td>
-                    <td>{{ $visit->customer?->displayName() ?? '—' }}</td>
-                    <td>{{ $visit->doctor?->listedName() ?? '—' }}</td>
-                    <td>{{ $visit->cabinet?->listedName() ?? '—' }}</td>
-                    <td>{{ $visit->visitType?->name ?? '—' }}</td>
-                    <td>{{ $visit->customer_informed?->getLabel() ?? '—' }}</td>
-                    <td>{{ $visit->comment }}</td>
+                    @foreach ($row as $index => $cell)
+                        <td @class(['is-nowrap' => $columns[$index]['nowrap']])>{{ $cell }}</td>
+                    @endforeach
                 </tr>
             @endforeach
         </tbody>
