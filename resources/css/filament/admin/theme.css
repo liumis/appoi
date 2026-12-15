@@ -1528,3 +1528,106 @@ html.fi,
 .visit-tooltip strong {
     font-weight: 700;
 }
+
+.visit-print-sheet {
+    display: none;
+}
+
+@media print {
+    @page {
+        size: A4 landscape;
+        margin: 8mm;
+    }
+
+    body:has(.visit-print-sheet) .fi-sidebar,
+    body:has(.visit-print-sheet) .fi-sidebar-close-overlay,
+    body:has(.visit-print-sheet) .fi-topbar,
+    body:has(.visit-print-sheet) .fi-header,
+    body:has(.visit-print-sheet) .fi-ta,
+    body:has(.visit-print-sheet) .visit-period-tabs,
+    body:has(.visit-print-sheet) .fi-no,
+    body:has(.visit-print-sheet) .fi-layout-sidebar-toggle-btn-ctn {
+        display: none !important;
+    }
+
+    body:has(.visit-print-sheet),
+    body:has(.visit-print-sheet) .fi-body,
+    body:has(.visit-print-sheet) .fi-layout,
+    body:has(.visit-print-sheet) .fi-main-ctn,
+    body:has(.visit-print-sheet) .fi-main,
+    body:has(.visit-print-sheet) .fi-page {
+        display: block !important;
+        width: auto !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+        overflow: visible !important;
+    }
+
+    .visit-print-sheet {
+        display: block !important;
+        color: #111;
+        font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+    }
+
+    .visit-print-sheet h1 {
+        margin: 0 0 2mm;
+        font-size: 14pt;
+        font-weight: 700;
+        letter-spacing: 0;
+        text-transform: none;
+    }
+
+    .visit-print-sheet p {
+        margin: 0 0 3mm;
+        font-size: 9pt;
+        color: #333;
+    }
+
+    .visit-print-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        font-size: 8.5pt;
+        line-height: 1.25;
+    }
+
+    .visit-print-table .col-when { width: 11%; }
+    .visit-print-table .col-patient { width: 15%; }
+    .visit-print-table .col-person { width: 13%; }
+    .visit-print-table .col-room { width: 8%; }
+    .visit-print-table .col-type { width: 12%; }
+    .visit-print-table .col-status { width: 11%; }
+    .visit-print-table .col-comment { width: 19%; }
+
+    .visit-print-table th,
+    .visit-print-table td {
+        border: 1px solid #222;
+        padding: 1.2mm 1.4mm;
+        vertical-align: top;
+        text-align: left;
+        overflow-wrap: break-word;
+    }
+
+    .visit-print-table th {
+        font-size: 7pt;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        background: #f2f2f2;
+        overflow-wrap: normal;
+    }
+
+    .visit-print-table td:nth-child(-n + 2) {
+        white-space: nowrap;
+    }
+
+    .visit-print-table thead {
+        display: table-header-group;
+    }
+
+    .visit-print-table tr {
+        break-inside: avoid;
+    }
+}

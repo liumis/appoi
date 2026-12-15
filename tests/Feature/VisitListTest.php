@@ -210,6 +210,50 @@ class VisitListTest extends TestCase
         return $select->getSearchResults($search);
     }
 
+    public function test_print_sheet_lists_the_filtered_visits_without_row_actions(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $doctor = User::factory()->create(['name' => 'Agnė', 'surname' => 'Markevičienė', 'roles' => [UserRole::Doctor]]);
+        $otherDoctor = User::factory()->create(['name' => 'Rūta', 'surname' => 'Kita', 'roles' => [UserRole::Doctor]]);
+        $cabinet = User::factory()->create(['name' => '1.', 'roles' => [UserRole::Room]]);
+        $patient = Customer::query()->create(['name' => 'Simonas', 'surname' => 'Stankaitis']);
+        $otherPatient = Customer::query()->create(['name' => 'Jonas', 'surname' => 'Jonaitis']);
+        $type = VisitType::query()->create(['name' => 'Plombavimas', 'color' => '#bd2f97', 'default_time' => 30]);
+        $comment = 'Skauda žandikaulį ir reikia ilgesnio komentaro spausdinimui';
+
+        $match = $this->visit($admin, $doctor, $cabinet, $patient, $type, '2026-11-17 08:30:00', '2026-11-17 09:15:00');
+        $match->update(['comment' => $comment]);
+        $this->visit($admin, $otherDoctor, $cabinet, $otherPatient, $type, '2026-11-17 10:00:00', '2026-11-17 10:30:00');
+
+        $this->actingAs($admin);
+
+        Livewire::test(ListVisits::class)
+            ->set('activeTab', 'past')
+            ->filterTable('doctor_id', ['value' => [$doctor->id]])
+            ->call('printVisits')
+            ->assertSet('printing', true)
+            ->assertSeeHtml('class="visit-print-sheet"')
+            ->assertSee('Agnė Markevičienė')
+            ->assertSee($comment)
+            ->assertSee('2026-11-17 08:30')
+            ->assertDontSee('Jonas Jonaitis')
+            ->call('finishPrint')
+            ->assertSet('printing', false)
+            ->assertDontSeeHtml('class="visit-print-sheet"');
+    }
+
+    public function test_print_sheet_is_not_prepared_when_the_list_is_empty(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+
+        $this->actingAs($admin);
+
+        Livewire::test(ListVisits::class)
+            ->call('printVisits')
+            ->assertSet('printing', false)
+            ->assertNotified('Nėra ką spausdinti');
+    }
+
     public function test_double_click_saves_the_visit_comment(): void
     {
         $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
