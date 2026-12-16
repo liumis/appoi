@@ -7,7 +7,6 @@ use App\Models\Customer;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitType;
-use App\Support\PanelAccess;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Notifications\Notification;
@@ -32,21 +31,6 @@ class ListVisits extends ListRecords
     protected static string $resource = VisitResource::class;
 
     public bool $printing = false;
-
-    public function mount(): void
-    {
-        $filters = [];
-
-        if ($cabinet = PanelAccess::defaultCabinetId()) {
-            $filters['cabinet_id'] = ['value' => [$cabinet]];
-        }
-
-        if ($this->tableFilters === null && $filters !== []) {
-            $this->tableFilters = $filters;
-        }
-
-        parent::mount();
-    }
 
     protected function getHeaderActions(): array
     {

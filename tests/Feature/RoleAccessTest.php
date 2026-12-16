@@ -83,29 +83,59 @@ class RoleAccessTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('#/admin/prescriptions(?:["\'/?]|$)#', $html);
     }
 
-    public function test_a_room_starts_on_its_own_cabinet_and_does_not_see_phones(): void
+    public function test_a_room_sees_all_cabinets_and_does_not_see_phones(): void
     {
         $room = $this->person(UserRole::Room, '1. Kabinetas');
+        $other = $this->person(UserRole::Room, '2. Kabinetas');
+        $doctor = $this->person(UserRole::Doctor, 'Agnė');
+        $type = VisitType::query()->create(['name' => 'Apžiūra', 'default_time' => 30]);
         $customer = Customer::query()->create([
             'name' => 'Rimas',
             'surname' => 'Slaptas',
             'phone' => '+37069991111',
             'status' => 'active',
         ]);
+        $own = Visit::query()->create([
+            'author_id' => $doctor->id,
+            'doctor_id' => $doctor->id,
+            'cabinet_id' => $room->id,
+            'customer_id' => $customer->id,
+            'visit_type_id' => $type->id,
+            'visit_starts' => '2026-11-17 08:30:00',
+            'visit_ends' => '2026-11-17 09:00:00',
+        ]);
+        $foreign = Visit::query()->create([
+            'author_id' => $doctor->id,
+            'doctor_id' => $doctor->id,
+            'cabinet_id' => $other->id,
+            'customer_id' => $customer->id,
+            'visit_type_id' => $type->id,
+            'visit_starts' => '2026-11-17 10:00:00',
+            'visit_ends' => '2026-11-17 10:30:00',
+        ]);
 
         $this->actingAs($room);
 
-        Livewire::test(Calendar::class)
-            ->assertSet('filters.cabinet_id', [$room->id]);
+        $calendar = Livewire::test(Calendar::class)
+            ->assertSet('filters.cabinet_id', []);
+        $events = collect($calendar->instance()->events('2026-11-17T00:00:00', '2026-11-18T00:00:00'))
+            ->pluck('id')
+            ->map(fn (mixed $id): string => (string) $id)
+            ->all();
+
+        $this->assertContains((string) $own->id, $events);
+        $this->assertContains((string) $foreign->id, $events);
 
         Livewire::test(ListVisits::class)
-            ->assertSet('tableFilters.cabinet_id.value', [$room->id]);
+            ->set('activeTab', 'past')
+            ->assertCanSeeTableRecords([$own, $foreign]);
 
         Livewire::test(ListCustomers::class)
             ->assertSee('Slaptas')
             ->assertDontSee('+37069991111');
 
         $this->assertSame('Rimas Slaptas', InlineCustomer::optionLabel($customer));
+        $this->assertSame($room->id, PanelAccess::defaultCabinetId($room));
     }
 
     public function test_a_doctor_sees_only_visits_assigned_to_them(): void

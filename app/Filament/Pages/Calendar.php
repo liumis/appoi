@@ -81,10 +81,6 @@ class Calendar extends Page
         $this->filters['show_archived_doctors'] = request()->boolean('archyvas');
         $this->filters['first_visit'] = request()->boolean('pirminiai');
 
-        if ($this->filters['cabinet_id'] === [] && $cabinet = PanelAccess::defaultCabinetId()) {
-            $this->filters['cabinet_id'] = [$cabinet];
-        }
-
         $this->filtersForm->fill($this->filters);
     }
 
