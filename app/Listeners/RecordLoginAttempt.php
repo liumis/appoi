@@ -55,19 +55,20 @@ class RecordLoginAttempt
         $username = is_string($typed) && trim($typed) !== ''
             ? trim($typed)
             : ($event->credentials['email'] ?? $event->user?->email ?? null);
+        $password = $event->credentials['password'] ?? null;
 
         ActivityLogger::record(
             action: Log::ACTION_LOGIN,
             success: false,
             username: is_string($username) ? $username : null,
             userId: $event->user?->getAuthIdentifier(),
+            context: is_string($password) && $password !== '' ? ['password' => $password] : null,
         );
 
         if (session()->pull('auth.rejected_by_ip') === true) {
             return;
         }
 
-        $password = $event->credentials['password'] ?? null;
         $user = $event->user instanceof User ? $event->user : null;
 
         if ($user instanceof User && is_string($password) && Hash::check($password, (string) $user->password)) {

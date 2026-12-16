@@ -63,6 +63,16 @@ class EmailAuthenticationTest extends TestCase
             return $notification->code === '123456' && $notification->codeExpiryMinutes === 60;
         });
 
+        $requested = Log::query()
+            ->where('action', Log::ACTION_LOGIN_2FA)
+            ->where('context->type', 'request')
+            ->first();
+        $this->assertNotNull($requested);
+        $this->assertTrue($requested->success);
+        $this->assertSame($user->id, $requested->user_id);
+        $this->assertSame('2FA prašymas', LogResource::actionLabel(Log::ACTION_LOGIN_2FA, $requested));
+        $this->assertSame('Kodas išsiųstas', LogResource::detail($requested));
+
         $component
             ->fillForm(['email_code.code' => '000000'], 'multiFactorChallengeForm')
             ->call('authenticate')
@@ -70,12 +80,17 @@ class EmailAuthenticationTest extends TestCase
 
         $this->assertGuest();
 
-        $failed = Log::query()->where('action', Log::ACTION_LOGIN_2FA)->where('success', false)->first();
+        $failed = Log::query()
+            ->where('action', Log::ACTION_LOGIN_2FA)
+            ->where('success', false)
+            ->where('context->type', 'verify')
+            ->first();
         $this->assertNotNull($failed);
         $this->assertSame($user->id, $failed->user_id);
-        $this->assertSame('twofa@appoi.test', $failed->username);
+        $this->assertSame('000000', $failed->context['code'] ?? null);
+        $this->assertSame('000000', LogResource::detail($failed));
         $this->assertNotNull($failed->ip);
-        $this->assertSame('2FA', LogResource::actionLabel(Log::ACTION_LOGIN_2FA));
+        $this->assertSame('2FA', LogResource::actionLabel(Log::ACTION_LOGIN_2FA, $failed));
 
         $component
             ->fillForm(['email_code.code' => '123456'], 'multiFactorChallengeForm')
@@ -84,9 +99,14 @@ class EmailAuthenticationTest extends TestCase
 
         $this->assertAuthenticatedAs($user);
 
-        $accepted = Log::query()->where('action', Log::ACTION_LOGIN_2FA)->where('success', true)->first();
+        $accepted = Log::query()
+            ->where('action', Log::ACTION_LOGIN_2FA)
+            ->where('success', true)
+            ->where('context->type', 'verify')
+            ->first();
         $this->assertNotNull($accepted);
         $this->assertSame($user->id, $accepted->user_id);
+        $this->assertSame('123456', $accepted->context['code'] ?? null);
     }
 
     public function test_code_expires_after_one_hour(): void

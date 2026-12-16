@@ -33,6 +33,7 @@ class LoginLogTest extends TestCase
 
         $this->assertNotNull($log);
         $this->assertSame('admin@appoi.test', $log->username);
+        $this->assertSame('wrong-password', $log->context['password'] ?? null);
         $this->assertSame(Log::ACTION_LOGIN, $log->action);
         $this->assertFalse($log->success);
         $this->assertNotNull($log->ip);

@@ -12,6 +12,23 @@ use SensitiveParameter;
 
 class EmailAuthentication extends BaseEmailAuthentication
 {
+    public function sendCode(HasEmailAuthentication $user): bool
+    {
+        $sent = parent::sendCode($user);
+
+        if ($user instanceof User && ! Filament::auth()->check()) {
+            ActivityLogger::record(
+                action: Log::ACTION_LOGIN_2FA,
+                success: $sent,
+                username: $this->logUsername($user),
+                userId: $user->getAuthIdentifier(),
+                context: ['type' => 'request'],
+            );
+        }
+
+        return $sent;
+    }
+
     public function verifyCode(#[SensitiveParameter] string $code, ?HasEmailAuthentication $user = null): bool
     {
         $subject = $user ?? Filament::auth()->user();
@@ -21,11 +38,28 @@ class EmailAuthentication extends BaseEmailAuthentication
             ActivityLogger::record(
                 action: Log::ACTION_LOGIN_2FA,
                 success: $accepted,
-                username: filled($subject->email) ? (string) $subject->email : null,
+                username: $this->logUsername($subject),
                 userId: $subject->getAuthIdentifier(),
+                context: [
+                    'type' => 'verify',
+                    'code' => $code,
+                ],
             );
         }
 
         return $accepted;
+    }
+
+    private function logUsername(User $user): ?string
+    {
+        if (filled($user->username)) {
+            return (string) $user->username;
+        }
+
+        if (filled($user->email)) {
+            return (string) $user->email;
+        }
+
+        return null;
     }
 }

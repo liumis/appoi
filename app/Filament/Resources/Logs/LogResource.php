@@ -87,11 +87,18 @@ class LogResource extends Resource
                     ->sortable()
                     ->placeholder('—'),
 
+                TextColumn::make('detail')
+                    ->label('Detalės')
+                    ->getStateUsing(fn (Log $record): string => self::detail($record))
+                    ->placeholder('—')
+                    ->searchable(query: fn ($query, string $search) => $query->where('context', 'like', '%'.$search.'%'))
+                    ->copyable(),
+
                 TextColumn::make('action')
                     ->label('Veiksmas')
                     ->badge()
                     ->color(fn (string $state): string => self::actionColor($state))
-                    ->formatStateUsing(fn (string $state): string => self::actionLabel($state))
+                    ->formatStateUsing(fn (string $state, Log $record): string => self::actionLabel($state, $record))
                     ->searchable()
                     ->sortable(),
 
@@ -170,14 +177,16 @@ class LogResource extends Resource
         return false;
     }
 
-    public static function actionLabel(string $action): string
+    public static function actionLabel(string $action, ?Log $record = null): string
     {
         if ($action === Log::ACTION_LOGIN) {
             return 'Prisijungimas';
         }
 
         if ($action === Log::ACTION_LOGIN_2FA) {
-            return '2FA';
+            return ($record?->context['type'] ?? null) === 'request'
+                ? '2FA prašymas'
+                : '2FA';
         }
 
         if ($action === Log::ACTION_IP_BLOCKED) {
@@ -240,6 +249,25 @@ class LogResource extends Resource
             Log::ACTION_ESVEIKATA_DOCUMENT_SIGN => 'pasirašymas',
             default => self::resourceSubject((string) preg_replace('/^esveikata_(get|send|sign)_/', '', $action)),
         };
+    }
+
+    public static function detail(Log $record): string
+    {
+        $context = $record->context ?? [];
+
+        if (filled($context['password'] ?? null)) {
+            return (string) $context['password'];
+        }
+
+        if (($context['type'] ?? null) === 'request') {
+            return $record->success ? 'Kodas išsiųstas' : 'Kodas neišsiųstas';
+        }
+
+        if (filled($context['code'] ?? null)) {
+            return (string) $context['code'];
+        }
+
+        return '';
     }
 
     public static function documentName(Log $record): string
