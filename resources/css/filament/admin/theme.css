@@ -802,6 +802,15 @@ html.fi,
     color: #9ca3af;
 }
 
+.fi-ta-row.customer-row-deleted {
+    background: #f3f4f6;
+}
+
+.fi-ta-row.customer-row-deleted .fi-ta-text-item,
+.fi-ta-row.customer-row-deleted .fi-ta-text {
+    color: #9ca3af;
+}
+
 .reception-notes {
     margin-bottom: 0.75rem;
     border: 2px solid #dc2626;

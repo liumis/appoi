@@ -86,4 +86,39 @@ class CustomerVisitGuardTest extends TestCase
         $this->assertNull(Customer::query()->find($withoutVisit->id));
         $this->assertNotNull(Customer::withTrashed()->find($withoutVisit->id)?->deleted_at);
     }
+
+    public function test_admin_can_list_and_restore_deleted_customers(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $manager = User::factory()->create(['roles' => [UserRole::Manager]]);
+        $deleted = Customer::query()->create(['name' => 'Linas', 'surname' => 'Šimulis']);
+        $deleted->delete();
+
+        $this->actingAs($admin);
+
+        Livewire::test(ListCustomers::class)
+            ->assertCanNotSeeTableRecords([$deleted])
+            ->assertSee('Rodyti ištrintus')
+            ->filterTable('trashed', true)
+            ->assertCanSeeTableRecords([$deleted])
+            ->assertTableActionVisible('restore', $deleted)
+            ->assertTableActionHidden('delete', $deleted)
+            ->assertTableActionHidden('edit', $deleted)
+            ->callTableAction('restore', $deleted)
+            ->assertTableActionHidden('restore', $deleted);
+
+        $this->assertNull($deleted->fresh()?->deleted_at);
+
+        Livewire::test(ListCustomers::class)
+            ->assertCanSeeTableRecords([$deleted->fresh()]);
+
+        $again = Customer::query()->create(['name' => 'Ona', 'surname' => 'Ištrinta']);
+        $again->delete();
+
+        $this->actingAs($manager);
+
+        Livewire::test(ListCustomers::class)
+            ->assertDontSee('Rodyti ištrintus')
+            ->assertCanNotSeeTableRecords([$again]);
+    }
 }

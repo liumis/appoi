@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Customers;
 
 use App\Enums\CustomerStatus;
+use App\Enums\UserRole;
 use App\Filament\Concerns\AuthorizesArea;
 use App\Filament\Resources\Customers\Pages\CreateCustomer;
 use App\Filament\Resources\Customers\Pages\EditCustomer;
@@ -16,6 +17,7 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\RestoreAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -25,10 +27,13 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\FiltersLayout;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class CustomerResource extends Resource
 {
@@ -213,12 +218,31 @@ class CustomerResource extends Resource
                     ->label('Būsena')
                     ->options(CustomerStatus::class)
                     ->native(false),
+
+                Filter::make('trashed')
+                    ->label('Rodyti ištrintus')
+                    ->visible(fn (): bool => static::viewerIsAdmin())
+                    ->baseQuery(fn (Builder $query): Builder => $query->withoutGlobalScopes([
+                        SoftDeletingScope::class,
+                    ])),
             ])
+            ->filtersLayout(FiltersLayout::AboveContent)
+            ->filtersFormColumns(4)
+            ->deferFilters(false)
+            ->recordClasses(fn (Customer $record): ?string => $record->trashed() ? 'customer-row-deleted' : null)
             ->defaultSort('surname')
             ->recordActions([
-                EditAction::make(),
+                EditAction::make()
+                    ->hidden(fn (Customer $record): bool => $record->trashed()),
                 DeleteAction::make()
-                    ->hidden(fn (Customer $record): bool => $record->hasVisitHistory()),
+                    ->hidden(fn (Customer $record): bool => $record->trashed() || $record->hasVisitHistory()),
+                RestoreAction::make()
+                    ->label('Atkurti')
+                    ->modalHeading('Atkurti pacientą?')
+                    ->modalDescription('Pacientas vėl bus matomas sąraše ir paieškoje.')
+                    ->modalSubmitActionLabel('Atkurti')
+                    ->modalCancelActionLabel('Grįžti')
+                    ->visible(fn (Customer $record): bool => static::viewerIsAdmin() && $record->trashed()),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -229,7 +253,26 @@ class CustomerResource extends Resource
 
     public static function canDelete(Model $record): bool
     {
-        return $record instanceof Customer && ! $record->hasVisitHistory();
+        return $record instanceof Customer
+            && ! $record->trashed()
+            && ! $record->hasVisitHistory();
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return $record instanceof Customer && ! $record->trashed();
+    }
+
+    public static function canRestore(Model $record): bool
+    {
+        return static::viewerIsAdmin()
+            && $record instanceof Customer
+            && $record->trashed();
+    }
+
+    private static function viewerIsAdmin(): bool
+    {
+        return PanelAccess::role() === UserRole::Admin;
     }
 
     public static function getEloquentQuery(): Builder

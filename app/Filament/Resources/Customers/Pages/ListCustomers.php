@@ -45,7 +45,11 @@ class ListCustomers extends ListRecords
             return false;
         }
 
-        $customer = Customer::query()->findOrFail($record);
+        $customer = Customer::withTrashed()->findOrFail($record);
+
+        if ($customer->trashed()) {
+            return false;
+        }
 
         if (is_string($value)) {
             $value = trim($value);
