@@ -13,6 +13,13 @@ class Customer extends Model
 {
     use SoftDeletes;
 
+    protected static function booted(): void
+    {
+        static::deleting(function (Customer $customer): bool {
+            return ! $customer->hasVisitHistory();
+        });
+    }
+
     /**
      * @var list<string>
      */
@@ -106,6 +113,11 @@ class Customer extends Model
     public function visits(): HasMany
     {
         return $this->hasMany(Visit::class);
+    }
+
+    public function hasVisitHistory(): bool
+    {
+        return $this->visits()->withTrashed()->exists();
     }
 
     public function reminderDoctor(): BelongsTo

@@ -28,6 +28,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 class CustomerResource extends Resource
 {
@@ -216,13 +217,19 @@ class CustomerResource extends Resource
             ->defaultSort('surname')
             ->recordActions([
                 EditAction::make(),
-                DeleteAction::make(),
+                DeleteAction::make()
+                    ->hidden(fn (Customer $record): bool => $record->hasVisitHistory()),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return $record instanceof Customer && ! $record->hasVisitHistory();
     }
 
     public static function getEloquentQuery(): Builder

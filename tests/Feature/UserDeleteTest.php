@@ -94,19 +94,17 @@ class UserDeleteTest extends TestCase
             'visit_ends' => '2026-11-20 09:30:00',
         ]);
 
-        $customer->delete();
+        $this->assertFalse($customer->delete());
+        $this->assertNull($customer->fresh()?->deleted_at);
+
         $visit->delete();
 
-        $this->assertNull(Customer::query()->find($customer->id));
         $this->assertNull(Visit::query()->find($visit->id));
-        $this->assertNotNull(Customer::withTrashed()->find($customer->id)?->deleted_at);
         $this->assertNotNull(Visit::withTrashed()->find($visit->id)?->deleted_at);
         $this->assertSame('Agnė Markevičienė', $visit->customer?->displayName());
 
-        $customer->restore();
         $visit->restore();
 
-        $this->assertNotNull(Customer::query()->find($customer->id));
         $this->assertNotNull(Visit::query()->find($visit->id));
     }
 
@@ -128,14 +126,14 @@ class UserDeleteTest extends TestCase
 
         $this->actingAs($admin);
 
-        Livewire::test(ListCustomers::class)->callTableAction('delete', $customer);
+        Livewire::test(ListCustomers::class)->assertTableActionHidden('delete', $customer);
         Livewire::test(ListVisits::class)->callTableAction('delete', $visit);
         Livewire::test(ListUsers::class)->callTableAction('delete', $doctor);
 
-        $this->assertNotNull(Customer::withTrashed()->find($customer->id)?->deleted_at);
+        $this->assertNull(Customer::withTrashed()->find($customer->id)?->deleted_at);
         $this->assertNotNull(Visit::withTrashed()->find($visit->id)?->deleted_at);
         $this->assertNotNull(User::withTrashed()->find($doctor->id)?->deleted_at);
-        $this->assertNull(Customer::query()->find($customer->id));
+        $this->assertNotNull(Customer::query()->find($customer->id));
         $this->assertNull(Visit::query()->find($visit->id));
         $this->assertNull(User::query()->find($doctor->id));
     }
