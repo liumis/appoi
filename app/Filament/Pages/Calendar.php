@@ -14,6 +14,7 @@ use App\Models\Customer;
 use App\Models\Note;
 use App\Models\User;
 use App\Models\Visit;
+use App\Models\VisitType;
 use App\Models\WorkSchedule;
 use App\Support\PanelAccess;
 use BackedEnum;
@@ -55,11 +56,12 @@ class Calendar extends Page
     protected string $view = 'filament.pages.calendar';
 
     /**
-     * @var array{doctor_id: array<int|string>, cabinet_id: array<int|string>, customer_id: int|string|null, show_archived_doctors: bool, first_visit: bool}
+     * @var array{doctor_id: array<int|string>, cabinet_id: array<int|string>, visit_type_id: array<int|string>, customer_id: int|string|null, show_archived_doctors: bool, first_visit: bool}
      */
     public array $filters = [
         'doctor_id' => [],
         'cabinet_id' => [],
+        'visit_type_id' => [],
         'customer_id' => null,
         'show_archived_doctors' => false,
         'first_visit' => false,
@@ -77,6 +79,7 @@ class Calendar extends Page
         $this->calendarView = $this->queryView(request()->query('vaizdas'));
         $this->filters['doctor_id'] = $this->queryIds(request()->query('gydytojas'));
         $this->filters['cabinet_id'] = $this->queryIds(request()->query('kabinetas'));
+        $this->filters['visit_type_id'] = $this->queryIds(request()->query('tipas'));
         $this->filters['customer_id'] = $this->queryId(request()->query('pacientas'));
         $this->filters['show_archived_doctors'] = request()->boolean('archyvas');
         $this->filters['first_visit'] = request()->boolean('pirminiai');
@@ -113,6 +116,17 @@ class Calendar extends Page
                     ->label('Kabinetas')
                     ->multiple()
                     ->options(fn (): array => $this->userOptions(UserRole::Room))
+                    ->searchable()
+                    ->placeholder('Visi')
+                    ->native(false),
+
+                Select::make('visit_type_id')
+                    ->label('Vizito tipas')
+                    ->multiple()
+                    ->options(fn (): array => VisitType::query()
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
                     ->searchable()
                     ->placeholder('Visi')
                     ->native(false),
@@ -201,6 +215,7 @@ class Calendar extends Page
         return [
             'gydytojas' => implode(',', $this->selectedIds('doctor_id')),
             'kabinetas' => implode(',', $this->selectedIds('cabinet_id')),
+            'tipas' => implode(',', $this->selectedIds('visit_type_id')),
             'pacientas' => filled($this->filters['customer_id'] ?? null) ? (string) $this->filters['customer_id'] : '',
             'archyvas' => ($this->filters['show_archived_doctors'] ?? false) ? '1' : '',
             'pirminiai' => ($this->filters['first_visit'] ?? false) ? '1' : '',
@@ -288,6 +303,7 @@ class Calendar extends Page
             ? [PanelAccess::forcedDoctorId()]
             : $this->selectedIds('doctor_id');
         $cabinetIds = $this->selectedIds('cabinet_id');
+        $visitTypeIds = $this->selectedIds('visit_type_id');
 
         $events = Visit::query()
             ->with(['customer', 'visitType', 'doctor', 'cabinet'])
@@ -296,6 +312,7 @@ class Calendar extends Page
             ->where('visit_ends', '>', $rangeStart)
             ->when($doctorIds !== [], fn (Builder $query) => $query->whereIn('doctor_id', $doctorIds))
             ->when($cabinetIds !== [], fn (Builder $query) => $query->whereIn('cabinet_id', $cabinetIds))
+            ->when($visitTypeIds !== [], fn (Builder $query) => $query->whereIn('visit_type_id', $visitTypeIds))
             ->when(filled($this->filters['customer_id'] ?? null), fn (Builder $query) => $query->where('customer_id', $this->filters['customer_id']))
             ->when($this->filters['first_visit'] ?? false, fn (Builder $query) => $query->where('is_first_visit', true))
             ->orderBy('visit_starts')

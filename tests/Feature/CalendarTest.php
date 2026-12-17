@@ -302,12 +302,34 @@ class CalendarTest extends TestCase
         $this->assertTrue($events[0]['extendedProps']['firstVisit']);
     }
 
+    public function test_the_calendar_can_filter_events_by_visit_type(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $doctor = User::factory()->create(['roles' => [UserRole::Doctor]]);
+        $cabinet = User::factory()->create(['roles' => [UserRole::Room]]);
+        $customer = Customer::query()->create(['name' => 'Simonas', 'surname' => 'Stankaitis']);
+        $filling = VisitType::query()->create(['name' => 'Plombavimas', 'color' => '#336699', 'default_time' => 30]);
+        $cleaning = VisitType::query()->create(['name' => 'Higiena', 'color' => '#669933', 'default_time' => 45]);
+        $matched = $this->visit($admin, $doctor, $cabinet, $customer, $filling, '2026-11-17 08:30:00', '2026-11-17 09:00:00');
+        $this->visit($admin, $doctor, $cabinet, $customer, $cleaning, '2026-11-17 10:00:00', '2026-11-17 10:45:00');
+
+        $this->actingAs($admin);
+
+        $events = Livewire::test(Calendar::class)
+            ->set('filters.visit_type_id', [$filling->id])
+            ->instance()
+            ->events('2026-11-16T00:00:00', '2026-11-22T00:00:00');
+
+        $this->assertSame([(string) $matched->id], array_column($events, 'id'));
+    }
+
     public function test_the_address_restores_the_date_view_and_filters(): void
     {
         $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
         $doctor = User::factory()->create(['roles' => [UserRole::Doctor]]);
         $cabinet = User::factory()->create(['roles' => [UserRole::Room]]);
         $customer = Customer::query()->create(['name' => 'Simonas', 'surname' => 'Stankaitis']);
+        $type = VisitType::query()->create(['name' => 'Plombavimas', 'color' => '#336699', 'default_time' => 30]);
 
         $this->actingAs($admin);
 
@@ -316,6 +338,7 @@ class CalendarTest extends TestCase
             'vaizdas' => 'diena',
             'gydytojas' => (string) $doctor->id,
             'kabinetas' => (string) $cabinet->id,
+            'tipas' => (string) $type->id,
             'pacientas' => (string) $customer->id,
             'archyvas' => '1',
             'pirminiai' => '1',
@@ -325,6 +348,7 @@ class CalendarTest extends TestCase
             ->assertSet('calendarView', 'diena')
             ->assertSet('filters.doctor_id', [$doctor->id])
             ->assertSet('filters.cabinet_id', [$cabinet->id])
+            ->assertSet('filters.visit_type_id', [$type->id])
             ->assertSet('filters.customer_id', $customer->id)
             ->assertSet('filters.show_archived_doctors', true)
             ->assertSet('filters.first_visit', true)
@@ -338,6 +362,7 @@ class CalendarTest extends TestCase
         $this->assertSame([
             'gydytojas' => (string) $doctor->id,
             'kabinetas' => '',
+            'tipas' => '',
             'pacientas' => '',
             'archyvas' => '',
             'pirminiai' => '',
