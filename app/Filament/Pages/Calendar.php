@@ -90,7 +90,7 @@ class Calendar extends Page
     public function filtersForm(Schema $schema): Schema
     {
         return $schema
-            ->columns(3)
+            ->columns(4)
             ->statePath('filters')
             ->live()
             ->components([
@@ -131,28 +131,31 @@ class Calendar extends Page
                     ->placeholder('Visi')
                     ->native(false),
 
-                Select::make('customer_id')
-                    ->label('Pacientas')
-                    ->searchable()
-                    ->searchPrompt(PanelAccess::seesPhones() ? 'Vardas, pavardė arba telefonas' : 'Vardas arba pavardė')
-                    ->noSearchResultsMessage('Pacientų nerasta')
-                    ->getSearchResultsUsing(fn (string $search): array => Customer::query()
-                        ->matchingSearch($search, PanelAccess::seesPhones())
-                        ->orderBy('surname')
-                        ->orderBy('name')
-                        ->limit(30)
-                        ->get()
-                        ->mapWithKeys(fn (Customer $customer): array => [$customer->id => InlineCustomer::optionLabel($customer)])
-                        ->all())
-                    ->getOptionLabelUsing(fn (mixed $value): ?string => ($customer = Customer::query()->find($value))
-                        ? InlineCustomer::optionLabel($customer)
-                        : null)
-                    ->placeholder('Visi')
-                    ->native(false),
+                Grid::make(1)
+                    ->schema([
+                        Select::make('customer_id')
+                            ->label('Pacientas')
+                            ->searchable()
+                            ->searchPrompt(PanelAccess::seesPhones() ? 'Vardas, pavardė arba telefonas' : 'Vardas arba pavardė')
+                            ->noSearchResultsMessage('Pacientų nerasta')
+                            ->getSearchResultsUsing(fn (string $search): array => Customer::query()
+                                ->matchingSearch($search, PanelAccess::seesPhones())
+                                ->orderBy('surname')
+                                ->orderBy('name')
+                                ->limit(30)
+                                ->get()
+                                ->mapWithKeys(fn (Customer $customer): array => [$customer->id => InlineCustomer::optionLabel($customer)])
+                                ->all())
+                            ->getOptionLabelUsing(fn (mixed $value): ?string => ($customer = Customer::query()->find($value))
+                                ? InlineCustomer::optionLabel($customer)
+                                : null)
+                            ->placeholder('Visi')
+                            ->native(false),
 
-                Checkbox::make('first_visit')
-                    ->label('Tik pirminiai')
-                    ->default(false),
+                        Checkbox::make('first_visit')
+                            ->label('Tik pirminiai')
+                            ->default(false),
+                    ]),
             ]);
     }
 
