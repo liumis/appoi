@@ -39,6 +39,7 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
         'roles',
         'espbi_practitioner_id',
         'espbi_pin',
+        'espbi_enabled',
         'color',
         'allowed_ips',
         'session_days',
@@ -63,6 +64,7 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'espbi_pin' => 'hashed',
+            'espbi_enabled' => 'boolean',
             'status' => UserStatus::class,
             'roles' => AsEnumCollection::of(UserRole::class),
             'allowed_ips' => 'array',
@@ -94,6 +96,13 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
     public function isHiddenAdministrator(): bool
     {
         return $this->roles?->contains(UserRole::Admin) === true;
+    }
+
+    public function usesEspbi(): bool
+    {
+        return CompanySetting::espbiEnabled()
+            && $this->roles?->contains(UserRole::Doctor) === true
+            && $this->espbi_enabled;
     }
 
     public function scopeOrdered(Builder $query): Builder

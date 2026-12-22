@@ -33,6 +33,7 @@ class DoctorEspbiNumberTest extends TestCase
         $this->actingAs($admin);
 
         Livewire::test(EditUser::class, ['record' => $doctor->getRouteKey()])
+            ->assertFormFieldVisible('espbi_enabled')
             ->assertFormFieldVisible('espbi_practitioner_id')
             ->assertFormFieldVisible('espbi_pin')
             ->fillForm(['espbi_practitioner_id' => '5151904179'])

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Pages;
 
+use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\CompanySetting;
@@ -25,6 +26,7 @@ class ListUsers extends ListRecords
         'surname' => ['nullable', 'string', 'max:255'],
         'email' => ['required', 'email', 'max:255'],
         'has_email_authentication' => ['required', 'boolean'],
+        'espbi_enabled' => ['required', 'boolean'],
         'phone' => ['nullable', 'string', 'max:50'],
         'position' => ['nullable', 'string', 'max:5000'],
         'espbi_practitioner_id' => ['nullable', 'regex:/^\d+$/', 'max:20'],
@@ -64,7 +66,11 @@ class ListUsers extends ListRecords
             return $this->saveAllowedIps($user, $value);
         }
 
-        if ($field === 'espbi_practitioner_id' && ! CompanySetting::espbiEnabled()) {
+        if (in_array($field, ['espbi_practitioner_id', 'espbi_enabled'], true) && ! CompanySetting::espbiEnabled()) {
+            return false;
+        }
+
+        if ($field === 'espbi_enabled' && ! $user->roles?->contains(UserRole::Doctor)) {
             return false;
         }
 

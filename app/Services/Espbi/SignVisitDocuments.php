@@ -30,6 +30,11 @@ class SignVisitDocuments
     public function begin(Visit $visit, array $keys, array $pending = [], string $personalCode = ''): string
     {
         $visit->refresh();
+
+        if (! $visit->doctorUsesEspbi()) {
+            throw new RuntimeException('Šiam gydytojui ESPBI išjungta.');
+        }
+
         $documents = array_values(array_intersect(array_keys(EspbiDocuments::options($visit)), $keys));
 
         if ($documents === []) {
@@ -102,6 +107,10 @@ class SignVisitDocuments
      */
     public function complete(Visit $visit): ?string
     {
+        if (! $visit->doctorUsesEspbi()) {
+            throw new RuntimeException('Šiam gydytojui ESPBI išjungta.');
+        }
+
         $state = session(self::SESSION_KEY);
 
         if (! is_array($state) || (int) ($state['visit_id'] ?? 0) !== $visit->id) {

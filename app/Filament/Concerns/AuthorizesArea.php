@@ -20,6 +20,12 @@ trait AuthorizesArea
             return false;
         }
 
-        return PanelAccess::allows(PanelAccess::user(), static::accessArea());
+        $user = PanelAccess::user();
+
+        if (static::requiresEspbi() && PanelAccess::forcedDoctorId($user) !== null && ! $user?->usesEspbi()) {
+            return false;
+        }
+
+        return PanelAccess::allows($user, static::accessArea());
     }
 }

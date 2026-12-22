@@ -130,7 +130,7 @@ class CompanySettings extends Page
                     ->schema([
                         Toggle::make('espbi_enabled')
                             ->label('ESPBI įjungta')
-                            ->helperText('Išjungus dingsta atvykimai, dokumentai, pasirašymas, šablonai ir klasifikatoriai. Vizitų registracija lieka.'),
+                            ->helperText('Klinikos jungiklis. Kiekvienam gydytojui ESPBI įjungiama atskirai vartotojo kortelėje. Išjungus dingsta atvykimai, dokumentai, pasirašymas, šablonai ir klasifikatoriai.'),
                     ]),
 
                 Section::make('Įmonė')

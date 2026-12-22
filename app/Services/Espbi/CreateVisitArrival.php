@@ -47,6 +47,10 @@ class CreateVisitArrival
 
             $visit->unsetRelation('doctor');
             $visit->load('doctor');
+
+            if (! $visit->doctorUsesEspbi()) {
+                throw new RuntimeException('Šiam gydytojui ESPBI išjungta.');
+            }
             $digits = preg_replace('/\D+/', '', $personalCode) ?? '';
             $personalCode = preg_match('/^\d{11}$/', $digits) === 1 ? $digits : '';
             $requestorId = trim((string) $visit->doctor?->espbi_practitioner_id);

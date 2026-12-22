@@ -166,6 +166,13 @@ class Visit extends Model
         return $this->belongsTo(VisitType::class);
     }
 
+    public function doctorUsesEspbi(): bool
+    {
+        $this->loadMissing('doctor');
+
+        return $this->doctor?->usesEspbi() === true;
+    }
+
     public function services(): HasMany
     {
         return $this->hasMany(VisitService::class)->orderBy('position');

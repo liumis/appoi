@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Filament\Resources\Visits\VisitResource;
-use App\Models\CompanySetting;
 use App\Models\Visit;
 use App\Services\Espbi\SignVisitDocuments;
 use Filament\Notifications\Notification;
@@ -16,9 +15,9 @@ class EspbiSignReturnController extends Controller
     {
         $record = Visit::query()->forCurrentUser()->findOrFail($visit);
 
-        if (! CompanySetting::espbiEnabled()) {
+        if (! $record->doctorUsesEspbi()) {
             Notification::make()
-                ->title('ESPBI išjungta.')
+                ->title($record->doctor?->espbi_enabled === false ? 'Šiam gydytojui ESPBI išjungta.' : 'ESPBI išjungta.')
                 ->danger()
                 ->send();
 

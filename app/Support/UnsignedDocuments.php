@@ -19,7 +19,9 @@ class UnsignedDocuments
         $role ??= PanelAccess::role();
         $userId ??= PanelAccess::user()?->id;
 
-        $query = Visit::query()->where(fn (Builder $query) => self::whereUnsigned($query));
+        $query = Visit::query()
+            ->where(fn (Builder $query) => self::whereUnsigned($query))
+            ->whereHas('doctor', fn (Builder $query) => $query->where('espbi_enabled', true));
 
         if ($role === UserRole::Doctor && $userId) {
             $query->where('doctor_id', $userId);

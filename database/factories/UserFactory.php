@@ -36,6 +36,7 @@ class UserFactory extends Factory
             'status' => UserStatus::Active,
             'position' => null,
             'roles' => [UserRole::Admin],
+            'espbi_enabled' => true,
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),

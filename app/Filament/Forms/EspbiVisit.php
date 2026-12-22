@@ -22,12 +22,12 @@ class EspbiVisit
         ];
 
         if (CompanySetting::espbiEnabled()) {
-            $tabs[] = self::espbi(Tab::make('Atvykimas')->schema(EspbiArrival::fields()), 'arrival');
-            $tabs[] = self::espbi(Tab::make('Aprašymas')->schema(EspbiE025::fields())->columns(2), 'e025');
-            $tabs[] = self::espbi(Tab::make('Diagnozė')->schema(EspbiDiagnosis::fields())->columns(2), 'diagnosis');
-            $tabs[] = self::espbi(Tab::make('Siuntimas')->schema(EspbiReferral::fields())->columns(2), 'referral');
-            $tabs[] = self::espbi(Tab::make('Receptas')->schema(EspbiPrescription::fields())->columns(2), 'prescription');
-            $tabs[] = self::signing(Tab::make('Pasirašymas')->schema(EspbiSigning::fields()));
+            $tabs[] = self::forEspbiDoctor(self::espbi(Tab::make('Atvykimas')->schema(EspbiArrival::fields()), 'arrival'));
+            $tabs[] = self::forEspbiDoctor(self::espbi(Tab::make('Aprašymas')->schema(EspbiE025::fields())->columns(2), 'e025'));
+            $tabs[] = self::forEspbiDoctor(self::espbi(Tab::make('Diagnozė')->schema(EspbiDiagnosis::fields())->columns(2), 'diagnosis'));
+            $tabs[] = self::forEspbiDoctor(self::espbi(Tab::make('Siuntimas')->schema(EspbiReferral::fields())->columns(2), 'referral'));
+            $tabs[] = self::forEspbiDoctor(self::espbi(Tab::make('Receptas')->schema(EspbiPrescription::fields())->columns(2), 'prescription'));
+            $tabs[] = self::forEspbiDoctor(self::signing(Tab::make('Pasirašymas')->schema(EspbiSigning::fields())));
         }
 
         $tabs[] = self::whenVisitExists(VisitServices::tab());
@@ -89,5 +89,10 @@ class EspbiVisit
     private static function whenVisitExists(Tab $tab): Tab
     {
         return $tab->visible(fn (?Visit $record): bool => (bool) $record?->exists);
+    }
+
+    private static function forEspbiDoctor(Tab $tab): Tab
+    {
+        return $tab->visible(fn (?Visit $record): bool => (bool) $record?->exists && $record->doctorUsesEspbi());
     }
 }

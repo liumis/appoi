@@ -57,8 +57,13 @@ class CompanySetting extends Model
     protected static function booted(): void
     {
         static::saved(function (): void {
-            static::$enabledCache = [];
+            static::flush();
         });
+    }
+
+    public static function flush(): void
+    {
+        static::$enabledCache = [];
     }
 
     public static function espbiEnabled(): bool

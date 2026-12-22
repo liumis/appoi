@@ -149,6 +149,13 @@ class UserResource extends Resource
                     ->live()
                     ->native(false),
 
+                Toggle::make('espbi_enabled')
+                    ->label('ESPBI')
+                    ->default(false)
+                    ->visible(fn (Get $get): bool => CompanySetting::espbiEnabled() && static::includesDoctor($get('roles')))
+                    ->dehydrated(fn (Get $get): bool => CompanySetting::espbiEnabled() && static::includesDoctor($get('roles')))
+                    ->helperText('Įjunkite tik tam gydytojui, kuris jau dirba su e.sveikata.'),
+
                 TextInput::make('espbi_practitioner_id')
                     ->label('ESPBI numeris')
                     ->maxLength(20)
@@ -275,6 +282,11 @@ class UserResource extends Resource
                     ->label('Rolės')
                     ->badge()
                     ->placeholder('—'),
+
+                static::doubleClickColumn('espbi_enabled', 'boolean')
+                    ->label('ESPBI')
+                    ->visible(fn (): bool => CompanySetting::espbiEnabled())
+                    ->toggleable(),
 
                 static::doubleClickColumn('espbi_practitioner_id', 'text')
                     ->label('ESPBI numeris')
@@ -455,6 +467,7 @@ class UserResource extends Resource
     {
         if (! static::includesDoctor($data['roles'] ?? [])) {
             $data['espbi_pin'] = null;
+            $data['espbi_enabled'] = false;
 
             return $data;
         }
