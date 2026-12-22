@@ -2,8 +2,12 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\UserRole;
 use App\Filament\Concerns\AuthorizesArea;
 use App\Models\CompanySetting;
+use App\Services\Espbi\EspbiClient;
+use App\Services\Espbi\EsveikataDoctors;
+use App\Support\PanelAccess;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -19,6 +23,9 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\View\View;
+use RuntimeException;
+use Throwable;
 use UnitEnum;
 
 class CompanySettings extends Page
@@ -46,6 +53,20 @@ class CompanySettings extends Page
      * @var array<string, mixed>
      */
     public array $data = [];
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('fetchEsveikataDoctors')
+                ->label('Gauti gydytojus iš e.sveikatos')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->visible(fn (): bool => PanelAccess::role() === UserRole::Admin && CompanySetting::espbiEnabled())
+                ->modalHeading(fn (): string => 'Gydytojai iš e.sveikatos · '.EspbiClient::environmentLabel())
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Uždaryti')
+                ->modalContent(fn (): View => $this->esveikataDoctorsModal()),
+        ];
+    }
 
     public function mount(): void
     {
@@ -244,5 +265,26 @@ class CompanySettings extends Page
             ->send();
 
         $this->redirect(static::getUrl());
+    }
+
+    private function esveikataDoctorsModal(): View
+    {
+        $rows = [];
+        $error = '';
+
+        try {
+            set_time_limit(180);
+            $rows = app(EsveikataDoctors::class)->list();
+        } catch (RuntimeException $exception) {
+            $error = $exception->getMessage();
+        } catch (Throwable) {
+            $error = 'Gydytojų sąrašo gauti nepavyko.';
+        }
+
+        return view('filament.pages.esveikata-practitioners', [
+            'environment' => EspbiClient::environmentLabel(),
+            'rows' => $rows,
+            'error' => $error,
+        ]);
     }
 }

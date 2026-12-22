@@ -34,6 +34,58 @@ class EspbiClient
         );
     }
 
+    public static function fromSettings(?CompanySetting $setting = null): self
+    {
+        $setting ??= CompanySetting::query()->first();
+
+        if ($setting === null) {
+            throw new \RuntimeException('Nustatymai nerasti.');
+        }
+
+        $jar = trim((string) $setting->jar);
+        $organization = trim((string) $setting->organization_id);
+
+        if ($jar === '' || $organization === '') {
+            throw new \RuntimeException('Nustatymuose trūksta JAR kodo arba organizacijos ID.');
+        }
+
+        if (trim((string) $setting->private_key) === '' && ! is_file(self::keyPath())) {
+            throw new \RuntimeException('Nustatymuose nėra privataus rakto.');
+        }
+
+        return new self(
+            self::baseUrl((string) $setting->environment),
+            $jar,
+            $organization,
+            self::keyPath(),
+        );
+    }
+
+    public static function environmentLabel(?string $environment = null): string
+    {
+        $environment ??= (string) CompanySetting::query()->value('environment');
+
+        return match ($environment) {
+            'training' => 'Mokymai',
+            'pub' => 'PUB',
+            default => 'Gamyba',
+        };
+    }
+
+    private static function baseUrl(string $environment): string
+    {
+        return match ($environment) {
+            'training' => 'https://ws-mokymai.esveikata.lt/cxf',
+            'pub' => 'https://ws-pub.esveikata.lt/cxf',
+            default => 'https://ws.esveikata.lt/cxf',
+        };
+    }
+
+    private static function keyPath(): string
+    {
+        return dirname(__DIR__, 3).'/storage/private/private_20240715.pem';
+    }
+
     public function departmentId(): string
     {
         return $this->departmentId;

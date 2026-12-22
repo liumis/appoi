@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Filament\Pages\CompanySettings;
 use App\Models\CompanySetting;
 use App\Models\User;
+use App\Services\Espbi\EsveikataDoctors;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -79,5 +80,46 @@ class CompanySettingsTest extends TestCase
             ->fillForm(['calendar_slot_minutes' => '7'])
             ->call('save')
             ->assertHasFormErrors(['calendar_slot_minutes']);
+    }
+
+    public function test_admin_can_open_the_esveikata_doctors_list(): void
+    {
+        $this->actingAs(User::factory()->create(['roles' => [UserRole::Admin]]));
+
+        $doctors = $this->createMock(EsveikataDoctors::class);
+        $doctors->method('list')->willReturn([
+            [
+                'id' => '8673096758',
+                'name' => 'Karolis Gairionis',
+                'qualificationCode' => '226101',
+                'qualificationName' => 'Gydytojas odontologas',
+                'local' => 'Karolis Gairionis',
+            ],
+        ]);
+        $this->app->instance(EsveikataDoctors::class, $doctors);
+
+        Livewire::test(CompanySettings::class)
+            ->assertSee('Gauti gydytojus iš e.sveikatos')
+            ->assertActionVisible('fetchEsveikataDoctors')
+            ->mountAction('fetchEsveikataDoctors')
+            ->assertActionMounted('fetchEsveikataDoctors')
+            ->assertMountedActionModalSee('Karolis Gairionis')
+            ->assertMountedActionModalSee('8673096758')
+            ->assertMountedActionModalSee('Gydytojas odontologas');
+    }
+
+    public function test_esveikata_doctors_button_hides_when_espbi_is_off(): void
+    {
+        $this->actingAs(User::factory()->create(['roles' => [UserRole::Admin]]));
+        CompanySetting::query()->create([
+            'name' => 'UAB "Dantida"',
+            'jar' => '144977842',
+            'organization_id' => '1000101345',
+            'environment' => 'production',
+            'espbi_enabled' => false,
+        ]);
+
+        Livewire::test(CompanySettings::class)
+            ->assertActionHidden('fetchEsveikataDoctors');
     }
 }
