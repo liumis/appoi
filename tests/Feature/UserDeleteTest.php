@@ -126,7 +126,10 @@ class UserDeleteTest extends TestCase
 
         $this->actingAs($admin);
 
-        Livewire::test(ListCustomers::class)->assertTableActionHidden('delete', $customer);
+        Livewire::test(ListCustomers::class)
+            ->assertTableActionVisible('delete', $customer)
+            ->callTableAction('delete', $customer)
+            ->assertNotified('Paciento negalima ištrinti, nes jis turi vizitų.');
         Livewire::test(ListVisits::class)->callTableAction('delete', $visit);
         Livewire::test(ListUsers::class)->callTableAction('delete', $doctor);
 

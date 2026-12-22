@@ -37,11 +37,41 @@ class CustomerVisitGuardTest extends TestCase
         $this->actingAs($admin);
 
         $this->assertTrue($customer->hasVisitHistory());
+        $this->assertTrue($customer->hasActiveVisits());
         $this->assertFalse($customer->delete());
         $this->assertNull($customer->fresh()?->deleted_at);
 
         Livewire::test(ListCustomers::class)
-            ->assertTableActionHidden('delete', $customer);
+            ->assertTableActionVisible('delete', $customer)
+            ->callTableAction('delete', $customer)
+            ->assertNotified('Paciento negalima ištrinti, nes jis turi vizitų.');
+
+        $this->assertNull($customer->fresh()?->deleted_at);
+    }
+
+    public function test_a_customer_with_only_deleted_visits_can_be_deleted(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $doctor = User::factory()->create(['roles' => [UserRole::Doctor]]);
+        $customer = Customer::query()->create(['name' => 'Tik', 'surname' => 'Ištrinti']);
+        $type = VisitType::query()->create(['name' => 'Plombavimas', 'color' => '#bd2f97', 'default_time' => 30]);
+        $visit = Visit::query()->create([
+            'author_id' => $admin->id,
+            'doctor_id' => $doctor->id,
+            'cabinet_id' => $doctor->id,
+            'customer_id' => $customer->id,
+            'visit_type_id' => $type->id,
+            'visit_starts' => '2027-01-26 16:00:00',
+            'visit_ends' => '2027-01-26 17:00:00',
+        ]);
+        $visit->delete();
+
+        $this->actingAs($admin);
+
+        $this->assertTrue($customer->hasVisitHistory());
+        $this->assertFalse($customer->hasActiveVisits());
+        $this->assertTrue($customer->delete());
+        $this->assertNotNull(Customer::withTrashed()->find($customer->id)?->deleted_at);
     }
 
     public function test_a_customer_without_visits_can_be_deleted(): void
@@ -52,6 +82,7 @@ class CustomerVisitGuardTest extends TestCase
         $this->actingAs($admin);
 
         $this->assertFalse($customer->hasVisitHistory());
+        $this->assertFalse($customer->hasActiveVisits());
         $this->assertTrue($customer->delete());
         $this->assertNotNull(Customer::withTrashed()->find($customer->id)?->deleted_at);
     }

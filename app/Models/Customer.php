@@ -16,7 +16,7 @@ class Customer extends Model
     protected static function booted(): void
     {
         static::deleting(function (Customer $customer): bool {
-            return ! $customer->hasVisitHistory();
+            return ! $customer->hasActiveVisits();
         });
     }
 
@@ -118,6 +118,11 @@ class Customer extends Model
     public function hasVisitHistory(): bool
     {
         return $this->visits()->withTrashed()->exists();
+    }
+
+    public function hasActiveVisits(): bool
+    {
+        return $this->visits()->exists();
     }
 
     public function reminderDoctor(): BelongsTo

@@ -23,6 +23,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
@@ -34,6 +35,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Collection;
 
 class CustomerResource extends Resource
 {
@@ -235,7 +237,19 @@ class CustomerResource extends Resource
                 EditAction::make()
                     ->hidden(fn (Customer $record): bool => $record->trashed()),
                 DeleteAction::make()
-                    ->hidden(fn (Customer $record): bool => $record->trashed() || $record->hasVisitHistory()),
+                    ->hidden(fn (Customer $record): bool => $record->trashed())
+                    ->before(function (DeleteAction $action, Customer $record): void {
+                        if (! $record->hasActiveVisits()) {
+                            return;
+                        }
+
+                        Notification::make()
+                            ->title('Paciento negalima ištrinti, nes jis turi vizitų.')
+                            ->danger()
+                            ->send();
+
+                        $action->cancel();
+                    }),
                 RestoreAction::make()
                     ->label('Atkurti')
                     ->modalHeading('Atkurti pacientą?')
@@ -246,16 +260,24 @@ class CustomerResource extends Resource
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->before(function (DeleteBulkAction $action, Collection $records): void {
+                            if ($records->contains(fn (Customer $record): bool => $record->hasActiveVisits())) {
+                                Notification::make()
+                                    ->title('Kai kurių pacientų negalima ištrinti, nes jie turi vizitų.')
+                                    ->danger()
+                                    ->send();
+
+                                $action->cancel();
+                            }
+                        }),
                 ]),
             ]);
     }
 
     public static function canDelete(Model $record): bool
     {
-        return $record instanceof Customer
-            && ! $record->trashed()
-            && ! $record->hasVisitHistory();
+        return $record instanceof Customer && ! $record->trashed();
     }
 
     public static function canEdit(Model $record): bool
