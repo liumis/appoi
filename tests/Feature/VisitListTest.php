@@ -305,6 +305,36 @@ class VisitListTest extends TestCase
             ->assertNotified('Nėra ką spausdinti');
     }
 
+    public function test_admin_can_list_deleted_visits_with_a_checkbox(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $manager = User::factory()->create(['roles' => [UserRole::Manager]]);
+        $doctor = User::factory()->create(['roles' => [UserRole::Doctor]]);
+        $cabinet = User::factory()->create(['roles' => [UserRole::Room]]);
+        $patient = Customer::query()->create(['name' => 'Simonas', 'surname' => 'Stankaitis']);
+        $type = VisitType::query()->create(['name' => 'Plombavimas', 'color' => '#bd2f97', 'default_time' => 30]);
+        $live = $this->visit($admin, $doctor, $cabinet, $patient, $type, now()->addDay()->toDateTimeString(), now()->addDay()->addHour()->toDateTimeString());
+        $deleted = $this->visit($admin, $doctor, $cabinet, $patient, $type, now()->addDays(2)->toDateTimeString(), now()->addDays(2)->addHour()->toDateTimeString());
+        $deleted->delete();
+
+        $this->actingAs($admin);
+
+        Livewire::test(ListVisits::class)
+            ->assertCanSeeTableRecords([$live])
+            ->assertCanNotSeeTableRecords([$deleted])
+            ->assertSee('Rodyti ištrintus')
+            ->filterTable('trashed', true)
+            ->assertCanSeeTableRecords([$live, $deleted])
+            ->assertTableActionHidden('edit', $deleted)
+            ->assertTableActionHidden('delete', $deleted);
+
+        $this->actingAs($manager);
+
+        Livewire::test(ListVisits::class)
+            ->assertDontSee('Rodyti ištrintus')
+            ->assertCanNotSeeTableRecords([$deleted]);
+    }
+
     public function test_double_click_saves_the_visit_comment(): void
     {
         $admin = User::factory()->create(['roles' => [UserRole::Admin]]);

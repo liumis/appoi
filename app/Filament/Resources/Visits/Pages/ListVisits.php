@@ -307,7 +307,13 @@ class ListVisits extends ListRecords
             return false;
         }
 
-        Visit::query()->forCurrentUser()->findOrFail($record)->update($validator->validated());
+        $visit = Visit::withTrashed()->forCurrentUser()->findOrFail($record);
+
+        if ($visit->trashed()) {
+            return false;
+        }
+
+        $visit->update($validator->validated());
 
         return true;
     }

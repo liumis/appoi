@@ -40,6 +40,8 @@ use Filament\Tables\Filters\Indicator;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use UnitEnum;
@@ -438,21 +440,57 @@ class VisitResource extends Resource
                     ->label('Patvirtinimas')
                     ->options(CustomerInformed::class)
                     ->native(false),
+
+                Filter::make('trashed')
+                    ->label('Rodyti ištrintus')
+                    ->visible(fn (): bool => static::viewerIsAdmin())
+                    ->baseQuery(fn (Builder $query): Builder => $query->withoutGlobalScopes([
+                        SoftDeletingScope::class,
+                    ])),
             ])
             ->filtersLayout(FiltersLayout::AboveContent)
             ->filtersFormColumns(4)
             ->deferFilters(false)
-            ->recordClasses(fn (Visit $record): ?string => $record->visit_starts?->lt(now()) ? 'visit-past' : null)
+            ->recordClasses(function (Visit $record): ?string {
+                $classes = [];
+
+                if ($record->visit_starts?->lt(now())) {
+                    $classes[] = 'visit-past';
+                }
+
+                if ($record->trashed()) {
+                    $classes[] = 'visit-row-deleted';
+                }
+
+                return $classes === [] ? null : implode(' ', $classes);
+            })
             ->defaultSort('visit_starts', 'desc')
             ->recordActions([
-                EditAction::make(),
-                DeleteAction::make(),
+                EditAction::make()
+                    ->hidden(fn (Visit $record): bool => $record->trashed()),
+                DeleteAction::make()
+                    ->hidden(fn (Visit $record): bool => $record->trashed()),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return $record instanceof Visit && ! $record->trashed();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return $record instanceof Visit && ! $record->trashed();
+    }
+
+    private static function viewerIsAdmin(): bool
+    {
+        return PanelAccess::role() === UserRole::Admin;
     }
 
     public static function getEloquentQuery(): Builder
