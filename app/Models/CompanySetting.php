@@ -21,6 +21,7 @@ class CompanySetting extends Model
         'sms_gateway_key',
         'calendar_slot_minutes',
         'private_key',
+        'private_key_saved_at',
         'mail_from_address',
         'mail_from_name',
         'resend_api_key',
@@ -43,6 +44,7 @@ class CompanySetting extends Model
         'sms_enabled' => 'boolean',
         'sms_gateway_key' => 'encrypted',
         'calendar_slot_minutes' => 'integer',
+        'private_key_saved_at' => 'datetime',
     ];
 
     public const CALENDAR_SLOT_OPTIONS = [10, 15, 20, 30, 60];
@@ -109,5 +111,25 @@ class CompanySetting extends Model
     public static function hasSavedSmsGatewayKey(): bool
     {
         return filled(static::query()->first()?->sms_gateway_key);
+    }
+
+    public static function hasSavedPrivateKey(): bool
+    {
+        return filled(static::query()->value('private_key'));
+    }
+
+    public static function savedPrivateKeyLabel(): ?string
+    {
+        $setting = static::query()->first();
+
+        if ($setting === null || blank($setting->private_key)) {
+            return null;
+        }
+
+        if ($setting->private_key_saved_at === null) {
+            return 'Raktas išsaugotas';
+        }
+
+        return 'Raktas įkeltas '.$setting->private_key_saved_at->timezone(config('app.timezone'))->format('Y-m-d H:i');
     }
 }

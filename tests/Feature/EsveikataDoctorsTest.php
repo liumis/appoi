@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\CompanySetting;
 use App\Models\User;
 use App\Services\Espbi\EspbiClient;
+use App\Services\Espbi\EspbiException;
 use App\Services\Espbi\EspbiResponse;
 use App\Services\Espbi\EsveikataDoctors;
 use App\Services\Espbi\PractitionerDirectory;
@@ -39,6 +40,18 @@ class EsveikataDoctorsTest extends TestCase
         $baseUrl = (new \ReflectionProperty(EspbiClient::class, 'baseUrl'))->getValue($client);
 
         $this->assertSame('https://ws-mokymai.esveikata.lt/cxf', $baseUrl);
+        $this->assertSame('1000141149', $client->departmentId());
+
+        $setting->environment = 'pub';
+        $client = EspbiClient::fromSettings($setting);
+
+        $this->assertSame('1000141149', $client->departmentId());
+
+        $setting->environment = 'production';
+        $setting->organization_id = '1000141149';
+        $client = EspbiClient::fromSettings($setting);
+
+        $this->assertSame('1000141149', $client->departmentId());
     }
 
     public function test_practitioner_directory_reads_every_page(): void
@@ -67,6 +80,18 @@ class EsveikataDoctorsTest extends TestCase
 
         $this->assertSame(['Agnė Markevičienė', 'Karolis Gairionis'], array_column($people, 'name'));
         $this->assertSame(['5151885661', '8673096758'], array_column($people, 'id'));
+    }
+
+    public function test_failed_list_includes_the_organization(): void
+    {
+        $client = $this->createMock(EspbiClient::class);
+        $client->method('departmentId')->willReturn('1000141149');
+        $client->method('get')->willReturn(new EspbiResponse(500, '', '<display value="Data access exception occured"/>', ''));
+
+        $this->expectException(EspbiException::class);
+        $this->expectExceptionMessage('org. 1000141149');
+
+        (new PractitionerDirectory($client))->all('1152960501');
     }
 
     public function test_list_matches_local_users_and_needs_a_requestor_number(): void

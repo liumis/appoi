@@ -56,9 +56,21 @@ class EspbiClient
         return new self(
             self::baseUrl((string) $setting->environment),
             $jar,
-            $organization,
+            self::departmentForEnvironment((string) $setting->environment, $organization),
             self::keyPath(),
         );
+    }
+
+    /**
+     * PUB ir mokymai naudoja bandomąjį padalinį. Gamyboje lieka išsaugota organizacija.
+     */
+    public static function departmentForEnvironment(string $environment, string $organization): string
+    {
+        if (in_array($environment, ['pub', 'training'], true)) {
+            return '1000141149';
+        }
+
+        return $organization;
     }
 
     public static function environmentLabel(?string $environment = null): string

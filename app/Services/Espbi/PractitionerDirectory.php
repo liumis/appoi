@@ -46,7 +46,10 @@ class PractitionerDirectory
             $response = $this->client->get($path, $requestorId);
 
             if (! $response->successful()) {
-                throw new EspbiException($response, 'Gydytojų sąrašo gauti nepavyko. '.$response->failureText());
+                throw new EspbiException(
+                    $response,
+                    'Gydytojų sąrašo gauti nepavyko (org. '.$this->client->departmentId().'). '.$response->failureText(),
+                );
             }
 
             foreach ($this->entries($response->body) as $person) {

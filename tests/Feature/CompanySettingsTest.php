@@ -42,8 +42,12 @@ class CompanySettingsTest extends TestCase
         $this->assertSame('1000101345', $setting->organization_id);
         $this->assertSame('2261', $setting->specialty_codes);
         $this->assertStringContainsString('BEGIN PRIVATE KEY', $setting->private_key);
+        $this->assertNotNull($setting->private_key_saved_at);
+
+        $savedAt = $setting->private_key_saved_at->timezone(config('app.timezone'))->format('Y-m-d H:i');
 
         Livewire::test(CompanySettings::class)
+            ->assertSee('Raktas įkeltas '.$savedAt)
             ->fillForm([
                 'name' => 'UAB "Dantida"',
                 'organization_id' => '1000141149',
@@ -58,6 +62,15 @@ class CompanySettingsTest extends TestCase
         $this->assertSame('1000141149', $setting->organization_id);
         $this->assertSame('training', $setting->environment);
         $this->assertStringContainsString('BEGIN PRIVATE KEY', $setting->private_key);
+        $this->assertSame($savedAt, $setting->private_key_saved_at->timezone(config('app.timezone'))->format('Y-m-d H:i'));
+    }
+
+    public function test_settings_say_when_the_private_key_is_missing(): void
+    {
+        $this->actingAs(User::factory()->create(['roles' => [UserRole::Admin]]));
+
+        Livewire::test(CompanySettings::class)
+            ->assertSee('Rakto dar nėra.');
     }
 
     public function test_calendar_slot_defaults_to_fifteen_minutes_and_can_be_changed(): void
@@ -100,12 +113,36 @@ class CompanySettingsTest extends TestCase
 
         Livewire::test(CompanySettings::class)
             ->assertSee('Gauti gydytojus iš e.sveikatos')
+            ->assertSee('Gydytojai imami iš išsaugotos aplinkos')
             ->assertActionVisible('fetchEsveikataDoctors')
             ->mountAction('fetchEsveikataDoctors')
             ->assertActionMounted('fetchEsveikataDoctors')
             ->assertMountedActionModalSee('Karolis Gairionis')
             ->assertMountedActionModalSee('8673096758')
-            ->assertMountedActionModalSee('Gydytojas odontologas');
+            ->assertMountedActionModalSee('Gydytojas odontologas')
+            ->assertMountedActionModalDontSee('Tikri klinikos numeriai yra Gamyboje.');
+    }
+
+    public function test_pub_doctors_list_says_the_numbers_are_not_production(): void
+    {
+        $this->actingAs(User::factory()->create(['roles' => [UserRole::Admin]]));
+        CompanySetting::query()->create([
+            'name' => 'UAB "Dantida"',
+            'jar' => '144977842',
+            'organization_id' => '1000101345',
+            'environment' => 'pub',
+            'espbi_enabled' => true,
+        ]);
+
+        $doctors = $this->createMock(EsveikataDoctors::class);
+        $doctors->method('list')->willReturn([]);
+        $this->app->instance(EsveikataDoctors::class, $doctors);
+
+        Livewire::test(CompanySettings::class)
+            ->mountAction('fetchEsveikataDoctors')
+            ->assertSee('padalinys 1000141149')
+            ->assertMountedActionModalSee('Aplinka: PUB')
+            ->assertMountedActionModalSee('Tikri klinikos numeriai yra Gamyboje.');
     }
 
     public function test_esveikata_doctors_button_hides_when_espbi_is_off(): void

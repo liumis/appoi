@@ -1,6 +1,10 @@
 <div class="space-y-3">
     <p>Aplinka: {{ $environment }}. Rasta: {{ count($rows) }}.</p>
 
+    @if (in_array($environment, ['PUB', 'Mokymai'], true))
+        <p>Šioje aplinkoje rodomi bandomieji ESPBI specialistai. Tikri klinikos numeriai yra Gamyboje.</p>
+    @endif
+
     @if ($error !== '')
         <p style="color: #b91c1c">{{ $error }}</p>
     @elseif ($rows === [])

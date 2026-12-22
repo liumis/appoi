@@ -54,20 +54,6 @@ class CompanySettings extends Page
      */
     public array $data = [];
 
-    protected function getHeaderActions(): array
-    {
-        return [
-            Action::make('fetchEsveikataDoctors')
-                ->label('Gauti gydytojus iš e.sveikatos')
-                ->icon('heroicon-o-arrow-down-tray')
-                ->visible(fn (): bool => PanelAccess::role() === UserRole::Admin && CompanySetting::espbiEnabled())
-                ->modalHeading(fn (): string => 'Gydytojai iš e.sveikatos · '.EspbiClient::environmentLabel())
-                ->modalSubmitAction(false)
-                ->modalCancelActionLabel('Uždaryti')
-                ->modalContent(fn (): View => $this->esveikataDoctorsModal()),
-        ];
-    }
-
     public function mount(): void
     {
         $setting = CompanySetting::query()->first();
@@ -195,13 +181,22 @@ class CompanySettings extends Page
                                 'pub' => 'PUB',
                             ])
                             ->required()
-                            ->native(false),
+                            ->native(false)
+                            ->helperText(fn (): string => $this->environmentHelperText()),
+
+                        Actions::make([
+                            $this->fetchEsveikataDoctorsAction(),
+                        ])
+                            ->verticallyAlignEnd(),
 
                         Textarea::make('private_key')
                             ->label('Privatus raktas')
                             ->rows(8)
                             ->columnSpanFull()
-                            ->helperText('PEM raktas ESPBI užklausoms pasirašyti. Tuščias laukas palieka jau išsaugotą raktą.')
+                            ->placeholder(fn (): string => CompanySetting::savedPrivateKeyLabel() ?? '')
+                            ->helperText(fn (): string => CompanySetting::savedPrivateKeyLabel()
+                                ? CompanySetting::savedPrivateKeyLabel().'. Naujas PEM pakeis dabartinį raktą. Tuščias laukas palieka jau išsaugotą raktą.'
+                                : 'PEM raktas ESPBI užklausoms pasirašyti. Rakto dar nėra.')
                             ->rule('regex:/BEGIN (?:RSA |EC )?PRIVATE KEY/'),
                     ])
                     ->columns(2),
@@ -235,6 +230,9 @@ class CompanySettings extends Page
 
         if (blank($data['private_key'] ?? null)) {
             unset($data['private_key']);
+        } else {
+            $data['private_key'] = trim($data['private_key']);
+            $data['private_key_saved_at'] = now();
         }
 
         if (blank($data['sms_gateway_key'] ?? null)) {
@@ -265,6 +263,28 @@ class CompanySettings extends Page
             ->send();
 
         $this->redirect(static::getUrl());
+    }
+
+    public function fetchEsveikataDoctorsAction(): Action
+    {
+        return Action::make('fetchEsveikataDoctors')
+            ->label('Gauti gydytojus iš e.sveikatos')
+            ->icon('heroicon-o-arrow-down-tray')
+            ->visible(fn (): bool => PanelAccess::role() === UserRole::Admin && CompanySetting::espbiEnabled())
+            ->modalHeading(fn (): string => 'Gydytojai iš e.sveikatos · '.EspbiClient::environmentLabel())
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Uždaryti')
+            ->modalContent(fn (): View => $this->esveikataDoctorsModal());
+    }
+
+    private function environmentHelperText(): string
+    {
+        $setting = CompanySetting::query()->first();
+        $environment = (string) ($setting->environment ?? 'production');
+        $organization = trim((string) ($setting->organization_id ?? ''));
+        $department = EspbiClient::departmentForEnvironment($environment, $organization);
+
+        return 'Gydytojai imami iš išsaugotos aplinkos '.EspbiClient::environmentLabel($environment).', padalinys '.$department.'. Pakeitus aplinką, pirmiausia išsaugokite.';
     }
 
     private function esveikataDoctorsModal(): View
