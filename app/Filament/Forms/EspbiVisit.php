@@ -46,9 +46,15 @@ class EspbiVisit
     {
         return self::whenVisitExists($tab)->extraAttributes(function (?Visit $record) use ($document): array {
             if ($document === 'arrival') {
-                return filled($record?->espbi_arrived_at)
-                    ? ['data-espbi' => 'true', 'data-espbi-done' => 'true']
-                    : ['data-espbi' => 'true'];
+                if (filled($record?->espbi_arrived_at)) {
+                    return ['data-espbi' => 'true', 'data-espbi-done' => 'true'];
+                }
+
+                if (filled($record?->arrival_prepared_at)) {
+                    return ['data-espbi' => 'true', 'data-espbi-ready' => 'true'];
+                }
+
+                return ['data-espbi' => 'true'];
             }
 
             if (EspbiDocuments::isSigned($record, $document)) {

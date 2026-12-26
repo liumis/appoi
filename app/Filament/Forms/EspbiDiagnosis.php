@@ -44,7 +44,7 @@ class EspbiDiagnosis
             ...EspbiDocuments::untilSigned('diagnosis', [
                 Placeholder::make('diagnosis_hint')
                     ->hiddenLabel()
-                    ->content('Kodas, tipas, būsena, tikrumas ir data privalomi. Aprašymas ir sunkumas neprivalomi. Aplinkybės privalomos, kai būsena išspręsta, panaikinta arba paneigta.')
+                    ->content('Kodas, tipas, būsena, tikrumas ir data privalomi. Aprašymas ir sunkumas neprivalomi. Aplinkybės privalomos, kai būsena išspręsta, panaikinta arba paneigta. Išsaugojus atvykimas paruošiamas eilėje, jei jo dar nėra.')
                     ->dehydrated(false)
                     ->columnSpanFull(),
 

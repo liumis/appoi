@@ -6,15 +6,14 @@ use App\Models\ArrivalTemplate;
 use App\Models\CatalogItem;
 use App\Models\Visit;
 use App\Services\Espbi\ArrivalService;
-use App\Services\Espbi\CreateVisitArrival;
 use App\Services\Espbi\EspbiLogContext;
 use App\Services\Espbi\PatientReferrals;
+use App\Services\Espbi\PrepareVisitArrival;
 use App\Services\Espbi\PreviewEncounter;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Component;
@@ -40,7 +39,7 @@ class EspbiArrival
             Flex::make([
                 Placeholder::make('espbi_arrival_state')
                     ->label('Atvykimas ESPBI')
-                    ->content(fn (Get $get): string => self::statusText($get('espbi_arrived_at')))
+                    ->content(fn (Get $get): string => self::statusText($get('espbi_arrived_at'), $get('arrival_prepared_at')))
                     ->dehydrated(false),
 
                 Actions::make([
@@ -72,6 +71,10 @@ class EspbiArrival
                 ->dehydrated(false)
                 ->visible(fn (?Visit $record): bool => (bool) $record?->exists),
 
+            Hidden::make('arrival_prepared_at')
+                ->dehydrated(false)
+                ->visible(fn (?Visit $record): bool => (bool) $record?->exists),
+
             Hidden::make('espbi_encounter_view')
                 ->dehydrated(false)
                 ->visible(fn (?Visit $record): bool => filled($record?->espbi_arrived_at)),
@@ -99,7 +102,6 @@ class EspbiArrival
                 ->placeholder('Pasirinkite siuntimą')
                 ->native(false)
                 ->live()
-                ->dehydrated(false)
                 ->afterStateUpdated(function (mixed $state, Set $set): void {
                     if (filled($state)) {
                         $set('encounter_type', 'by_order');
@@ -111,21 +113,6 @@ class EspbiArrival
 
             ...TemplateSave::fields('arrival'),
 
-            TextInput::make('espbi_pin')
-                ->label('ESPBI PIN')
-                ->password()
-                ->revealable()
-                ->dehydrated(false)
-                ->maxLength(6)
-                ->extraInputAttributes([
-                    'inputmode' => 'numeric',
-                    'autocomplete' => 'one-time-code',
-                    'spellcheck' => 'false',
-                ])
-                ->helperText('Vizito gydytojo PIN. Į duomenų bazę neįrašomas.')
-                ->visible(fn (?Visit $record, Get $get): bool => (bool) $record?->exists && blank($get('espbi_arrived_at')))
-                ->columnSpanFull(),
-
             Actions::make([
                 Action::make('fetchEspbiReferrals')
                     ->label('Gauti siuntimus')
@@ -133,17 +120,12 @@ class EspbiArrival
                     ->action(function (Visit $record, Get $get, Set $set): void {
                         self::referrals($record, $get, $set);
                     }),
-                Action::make('createEspbiArrival')
-                    ->label('Kurti atvykimą ESPBI')
+                Action::make('prepareEspbiArrival')
+                    ->label('Paruošti atvykimą')
                     ->cancelParentActions(false)
+                    ->visible(fn (Get $get): bool => blank($get('arrival_prepared_at')))
                     ->action(function (Visit $record, Get $get, Set $set): void {
-                        self::send($record, [
-                            'help_type' => $get('help_type'),
-                            'event_class' => $get('event_class'),
-                            'encounter_type' => $get('encounter_type'),
-                            'service_reason' => $get('service_reason'),
-                            'order_ref' => (string) ($get('espbi_referral_id') ?? ''),
-                        ], $get, $set);
+                        self::prepare($record, $get, $set);
                     }),
             ])
                 ->key('espbiArrivalActions')
@@ -213,39 +195,33 @@ class EspbiArrival
         }
     }
 
-    /**
-     * @param  array{help_type?: string|null, event_class?: string|null, encounter_type?: string|null, service_reason?: string|null, order_ref?: string|null}  $choices
-     */
-    private static function send(Visit $record, array $choices, Get $get, Set $set): void
+    private static function prepare(Visit $record, Get $get, Set $set): void
     {
         if ((string) $get('customer_id') !== (string) $record->customer_id || (string) $get('doctor_id') !== (string) $record->doctor_id) {
             Notification::make()
-                ->title('Pirmiausia išsaugokite vizitą. Atvykimas kuriamas pagal išsaugotą pacientą ir gydytoją.')
+                ->title('Pirmiausia išsaugokite vizitą. Atvykimas ruošiamas pagal išsaugotą pacientą ir gydytoją.')
                 ->danger()
                 ->send();
 
             return;
         }
 
-        try {
-            $visit = app(CreateVisitArrival::class)->create($record, $choices, EspbiPersonalCode::normalize($get('espbi_personal_code_arrival')), (string) ($get('espbi_pin') ?? ''));
-            $set('espbi_pin', null);
-            $set('espbi_arrived_at', $visit->espbi_arrived_at?->format('Y-m-d H:i:s'));
-            EspbiPersonalCode::forgetCustomer($record->customer_id);
+        app(PrepareVisitArrival::class)->prepare($record, [
+            'help_type' => $get('help_type'),
+            'event_class' => $get('event_class'),
+            'encounter_type' => $get('encounter_type'),
+            'service_reason' => $get('service_reason'),
+            'espbi_referral_id' => $get('espbi_referral_id'),
+        ]);
 
-            Notification::make()
-                ->title('Atvykimas ESPBI sukurtas.')
-                ->success()
-                ->send();
-        } catch (Throwable $exception) {
-            $set('espbi_pin', null);
+        $record->refresh();
+        $set('arrival_prepared_at', $record->arrival_prepared_at?->format('Y-m-d H:i:s'));
 
-            Notification::make()
-                ->title('Atvykimo sukurti nepavyko.')
-                ->body($exception->getMessage())
-                ->danger()
-                ->send();
-        }
+        Notification::make()
+            ->title('Atvykimas paruoštas.')
+            ->body('Jis laukia eilėje ir į ESPBI dar nesiunčiamas.')
+            ->success()
+            ->send();
     }
 
     /**
@@ -321,12 +297,31 @@ class EspbiArrival
         return $saved === [] ? $fallback : $saved;
     }
 
-    private static function statusText(mixed $value): string
+    /**
+     * @return array<int, Component>
+     */
+    public static function draftFields(): array
     {
-        if (blank($value)) {
-            return 'Dar nesukurtas';
+        return [
+            Placeholder::make('espbi_arrival_draft_hint')
+                ->hiddenLabel()
+                ->content('Atvykimas lieka eilėje ir į ESPBI dar nesiunčiamas.')
+                ->dehydrated(false)
+                ->columnSpanFull(),
+            ...self::choiceFields(),
+        ];
+    }
+
+    private static function statusText(mixed $arrivedAt, mixed $preparedAt = null): string
+    {
+        if (filled($arrivedAt)) {
+            return 'Sukurta '.Carbon::parse($arrivedAt)->timezone((string) config('app.timezone'))->format('Y-m-d H:i');
         }
 
-        return 'Sukurta '.Carbon::parse($value)->timezone((string) config('app.timezone'))->format('Y-m-d H:i');
+        if (filled($preparedAt)) {
+            return 'Paruoštas, dar nenusiųstas';
+        }
+
+        return 'Dar neparuoštas';
     }
 }

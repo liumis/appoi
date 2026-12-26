@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitService;
 use App\Models\VisitType;
+use App\Services\Espbi\PrepareVisitArrival;
 use App\Support\PanelAccess;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
@@ -149,6 +150,7 @@ trait ManagesVisits
                 VisitServices::save($record, $services);
                 TemplateSave::announce($templates);
                 TemplateSave::clear($this);
+                $this->ensureVisitArrival($record);
                 $this->afterVisitSaved();
 
                 Notification::make()
@@ -187,6 +189,7 @@ trait ManagesVisits
                 'price' => $service->price,
             ])->all(),
             'espbi_arrived_at' => $record->espbi_arrived_at?->format('Y-m-d H:i:s'),
+            ...PrepareVisitArrival::formState($record),
             'e025_complaint' => $record->e025_complaint,
             'e025_anamnesis' => $record->e025_anamnesis,
             'e025_objective' => $record->e025_objective,
@@ -307,6 +310,33 @@ trait ManagesVisits
     protected function visitArrived(): bool
     {
         return (bool) ($this->mountedActions[0]['data']['arrived'] ?? false);
+    }
+
+    protected function ensureVisitArrival(Visit $record): void
+    {
+        $schema = $this->getSchema('mountedActionSchema0');
+        $state = $schema?->getRawState() ?? ($this->mountedActions[0]['data'] ?? []);
+        $state = is_array($state) ? $state : $state->toArray();
+        $wasPrepared = $record->arrival_prepared_at !== null;
+
+        app(PrepareVisitArrival::class)->storeChoices($record, $state);
+        app(PrepareVisitArrival::class)->afterClinicalSave($record, $state);
+        $record->refresh();
+
+        if ($wasPrepared || $record->arrival_prepared_at === null) {
+            return;
+        }
+
+        $state = [
+            ...$state,
+            ...PrepareVisitArrival::formState($record),
+        ];
+
+        if (isset($this->mountedActions[0])) {
+            $this->mountedActions[0]['data'] = $state;
+        }
+
+        $schema?->fill($state, shouldCallHydrationHooks: false, shouldFillStateWithNull: false);
     }
 
     protected function defaultVisitDoctorId(): ?int

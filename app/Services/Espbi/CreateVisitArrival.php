@@ -13,13 +13,27 @@ class CreateVisitArrival
 {
     public function __construct(
         private readonly ArrivalService $arrivals,
-        private readonly EspbiPin $pins,
+        private readonly DoctorArrivalAuth $auth,
     ) {}
+
+    /**
+     * @return array{help_type: string, event_class: string, encounter_type: string, service_reason: string, order_ref: string}
+     */
+    public static function choices(Visit $visit): array
+    {
+        return [
+            'help_type' => (string) ($visit->arrival_help_type ?: ArrivalService::DENTAL_HELP_TYPE),
+            'event_class' => (string) ($visit->arrival_event_class ?: ArrivalService::DENTAL_EVENT_CLASS),
+            'encounter_type' => (string) $visit->arrival_encounter_type,
+            'service_reason' => (string) $visit->arrival_service_reason,
+            'order_ref' => (string) $visit->arrival_order_ref,
+        ];
+    }
 
     /**
      * @param  array{help_type?: string|null, event_class?: string|null, encounter_type?: string|null, service_reason?: string|null, order_ref?: string|null}  $choices
      */
-    public function create(Visit $visit, array $choices, string $personalCode = '', string $pin = ''): Visit
+    public function create(Visit $visit, array $choices, string $personalCode = ''): Visit
     {
         $helpType = (string) ($choices['help_type'] ?? ArrivalService::DENTAL_HELP_TYPE);
         $eventClass = (string) ($choices['event_class'] ?? ArrivalService::DENTAL_EVENT_CLASS);
@@ -64,10 +78,6 @@ class CreateVisitArrival
                 $missing[] = 'Gydytojas neturi ESPBI specialisto numerio.';
             }
 
-            if (trim($pin) === '') {
-                $missing[] = EspbiPin::MISSING;
-            }
-
             if ($missing !== []) {
                 throw new RuntimeException(implode(' ', $missing));
             }
@@ -78,7 +88,7 @@ class CreateVisitArrival
                 throw new RuntimeException('Gydytojas neturi ESPBI specialisto numerio.');
             }
 
-            $this->pins->check($doctor, $pin);
+            $this->auth->assertConfirmed($doctor);
 
             $response = $this->arrivals->create(
                 $personalCode,
@@ -95,9 +105,11 @@ class CreateVisitArrival
                 throw new RuntimeException($response->failureText());
             }
 
-            $visit->espbi_arrived_at = now();
-            $visit->espbi_encounter_ref = $reference;
-            $visit->save();
+            $visit->forceFill([
+                'espbi_arrived_at' => now(),
+                'espbi_encounter_ref' => $reference,
+                ...array_fill_keys(PrepareVisitArrival::COLUMNS, null),
+            ])->save();
 
             $this->log(true, $context + ['encounter' => $reference]);
         } catch (Throwable $exception) {

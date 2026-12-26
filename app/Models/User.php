@@ -38,7 +38,6 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
         'position',
         'roles',
         'espbi_practitioner_id',
-        'espbi_pin',
         'espbi_enabled',
         'color',
         'allowed_ips',
@@ -51,7 +50,6 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
      */
     protected $hidden = [
         'password',
-        'espbi_pin',
         'remember_token',
     ];
 
@@ -63,7 +61,6 @@ class User extends Authenticatable implements FilamentUser, HasEmailAuthenticati
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
-            'espbi_pin' => 'hashed',
             'espbi_enabled' => 'boolean',
             'status' => UserStatus::class,
             'roles' => AsEnumCollection::of(UserRole::class),

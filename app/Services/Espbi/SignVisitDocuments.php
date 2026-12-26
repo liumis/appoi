@@ -49,6 +49,12 @@ class SignVisitDocuments
 
         try {
             [$personalCode, $requestorId] = $this->identity($visit, $personalCode);
+
+            if ($visit->arrival_prepared_at !== null && $visit->espbi_arrived_at === null) {
+                app(CreateVisitArrival::class)->create($visit, CreateVisitArrival::choices($visit), $personalCode);
+                $visit->refresh();
+            }
+
             $items = [];
 
             if (array_intersect($documents, EspbiDocuments::PACKAGE) !== []) {

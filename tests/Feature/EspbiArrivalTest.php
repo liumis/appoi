@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Enums\UserRole;
 use App\Filament\Forms\EspbiPersonalCode;
 use App\Filament\Pages\Calendar;
+use App\Filament\Pages\UnsignedDocuments;
+use App\Filament\Resources\Visits\Pages\EditVisit;
 use App\Models\Customer;
 use App\Models\Log;
 use App\Models\User;
@@ -14,22 +16,19 @@ use App\Services\Espbi\ArrivalService;
 use App\Services\Espbi\ClinicalContext;
 use App\Services\Espbi\ContextFactory;
 use App\Services\Espbi\EspbiClient;
-use App\Services\Espbi\EspbiPin;
 use App\Services\Espbi\EspbiResponse;
 use App\Services\Espbi\PatientDirectory;
 use App\Services\Espbi\PatientReferrals;
 use App\Services\Espbi\PreviewEncounter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
 use Livewire\Livewire;
-use RuntimeException;
 use Tests\TestCase;
 
 class EspbiArrivalTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_the_visit_form_offers_an_immediate_arrival_and_prefilled_details(): void
+    public function test_the_visit_form_offers_a_local_arrival_and_prefilled_details(): void
     {
         [$admin, $visit] = $this->visit();
         $this->actingAs($admin);
@@ -40,10 +39,11 @@ class EspbiArrivalTest extends TestCase
             ->assertMountedActionModalSee('2026-11-19 15:00–17:30')
             ->assertMountedActionModalSee('Atspaudas')
             ->assertMountedActionModalSee('Gauti siuntimus')
-            ->assertMountedActionModalSee('Kurti atvykimą ESPBI')
-            ->assertMountedActionModalSee('ESPBI PIN')
+            ->assertMountedActionModalSee('Paruošti atvykimą')
+            ->assertMountedActionModalDontSee('Kurti atvykimą ESPBI')
+            ->assertMountedActionModalDontSee('ESPBI PIN')
             ->assertMountedActionModalDontSee('Detaliau')
-            ->assertMountedActionModalSee('Dar nesukurtas')
+            ->assertMountedActionModalSee('Dar neparuoštas')
             ->assertMountedActionModalSee('Pagalbos tipas')
             ->assertMountedActionModalSee('Atvykimo įvykis')
             ->assertMountedActionModalSee('Atvykimo tipas')
@@ -57,46 +57,31 @@ class EspbiArrivalTest extends TestCase
             ->assertMountedActionModalSee('Atšaukti');
     }
 
-    public function test_creating_an_arrival_stores_the_date_and_writes_a_log(): void
+    public function test_preparing_an_arrival_keeps_it_local_and_does_not_call_espbi(): void
     {
         [$admin, $visit] = $this->visit(null, '1152960501');
         $this->actingAs($admin);
-        EspbiPersonalCode::rememberForCustomer($visit->customer_id, '39001010000');
-        $this->mockArrival();
+        $arrival = $this->createMock(ArrivalService::class);
+        $arrival->expects($this->never())->method('create');
+        $this->app->instance(ArrivalService::class, $arrival);
 
         Livewire::test(Calendar::class)
             ->mountAction('editVisit', ['visit' => $visit->id])
-            ->set('mountedActions.0.data.espbi_personal_code_arrival', '39001010000')
-            ->set('mountedActions.0.data.espbi_pin', '0000')
-            ->callFormComponentAction('espbiArrivalActions', 'createEspbiArrival', [], [], 'mountedActionSchema0')
+            ->callFormComponentAction('espbiArrivalActions', 'prepareEspbiArrival', [], [], 'mountedActionSchema0')
+            ->assertNotified('Atvykimas paruoštas.')
             ->assertSchemaStateSet([
-                'espbi_personal_code_arrival' => '39001010000',
-                'espbi_personal_code_e025' => '39001010000',
-                'espbi_personal_code_diagnosis' => '39001010000',
-                'espbi_personal_code_referral' => '39001010000',
-                'espbi_personal_code_prescription' => '39001010000',
-                'espbi_personal_code_sign' => '39001010000',
-                'espbi_pin' => null,
+                'help_type' => 'planned',
+                'event_class' => 'ambulatory',
             ]);
-
-        $this->assertSame([], EspbiPersonalCode::customerCodes());
 
         $visit->refresh();
 
-        $this->assertNotNull($visit->espbi_arrived_at);
-        $this->assertSame('Encounter/99/_history/1', $visit->espbi_encounter_ref);
-
-        $log = Log::query()->where('action', Log::ACTION_ESVEIKATA_ARRIVAL_CREATE)->first();
-        $this->assertNotNull($log);
-        $this->assertTrue($log->success);
-        $this->assertSame($admin->id, $log->user_id);
-        $this->assertSame($visit->id, $log->context['visit_id']);
-        $this->assertSame('planned', $log->context['help_type']);
-        $this->assertSame('ambulatory', $log->context['event_class']);
-        $this->assertSame('Encounter/99/_history/1', $log->context['encounter']);
-        $this->assertArrayNotHasKey('personal_code', $log->context);
-        $this->assertStringNotContainsString('0000', (string) json_encode($log->context));
-        $this->assertNull($visit->customer->personal_code);
+        $this->assertNotNull($visit->arrival_prepared_at);
+        $this->assertSame('planned', $visit->arrival_help_type);
+        $this->assertSame('ambulatory', $visit->arrival_event_class);
+        $this->assertNull($visit->espbi_arrived_at);
+        $this->assertNull($visit->espbi_encounter_ref);
+        $this->assertSame(0, Log::query()->where('action', Log::ACTION_ESVEIKATA_ARRIVAL_CREATE)->count());
     }
 
     public function test_a_personal_code_stays_on_the_open_card_and_disappears_when_it_closes(): void
@@ -162,134 +147,25 @@ class EspbiArrivalTest extends TestCase
             ->assertSchemaStateSet($empty);
     }
 
-    public function test_a_missing_identity_is_logged_and_does_not_call_espbi(): void
-    {
-        [$admin, $visit] = $this->visit();
-        $this->actingAs($admin);
-
-        $arrival = $this->createMock(ArrivalService::class);
-        $arrival->expects($this->never())->method('create');
-        $this->app->instance(ArrivalService::class, $arrival);
-
-        Livewire::test(Calendar::class)
-            ->mountAction('editVisit', ['visit' => $visit->id])
-            ->callFormComponentAction('espbiArrivalActions', 'createEspbiArrival', [], [], 'mountedActionSchema0');
-
-        $visit->refresh();
-
-        $this->assertNull($visit->espbi_arrived_at);
-
-        $log = Log::query()->where('action', Log::ACTION_ESVEIKATA_ARRIVAL_CREATE)->first();
-        $this->assertNotNull($log);
-        $this->assertFalse($log->success);
-        $this->assertStringContainsString('asmens kodą', $log->context['error']);
-        $this->assertStringContainsString('specialisto numerio', $log->context['error']);
-        $this->assertStringContainsString(EspbiPin::MISSING, $log->context['error']);
-    }
-
-    public function test_a_wrong_pin_is_not_sent_and_is_not_logged(): void
+    public function test_a_prepared_arrival_appears_in_the_unsent_queue(): void
     {
         [$admin, $visit] = $this->visit(null, '1152960501');
         $this->actingAs($admin);
-        EspbiPersonalCode::rememberForCustomer($visit->customer_id, '39001010000');
-
-        $arrival = $this->createMock(ArrivalService::class);
-        $arrival->expects($this->never())->method('create');
-        $this->app->instance(ArrivalService::class, $arrival);
 
         Livewire::test(Calendar::class)
             ->mountAction('editVisit', ['visit' => $visit->id])
-            ->set('mountedActions.0.data.espbi_personal_code_arrival', '39001010000')
-            ->set('mountedActions.0.data.espbi_pin', '1111')
-            ->callFormComponentAction('espbiArrivalActions', 'createEspbiArrival', [], [], 'mountedActionSchema0')
-            ->assertNotified('Atvykimo sukurti nepavyko.')
-            ->assertSchemaStateSet([
-                'espbi_personal_code_arrival' => '39001010000',
-                'espbi_pin' => null,
-            ]);
+            ->callFormComponentAction('espbiArrivalActions', 'prepareEspbiArrival', [], [], 'mountedActionSchema0');
 
-        $this->assertNull($visit->refresh()->espbi_arrived_at);
-        $this->assertSame('39001010000', EspbiPersonalCode::customerCodes()[(string) $visit->customer_id]);
+        $row = $visit->replicate();
+        $row->id = $visit->id;
+        $row->exists = true;
+        $row->setAttribute('document', 'arrival');
 
-        $log = Log::query()->where('action', Log::ACTION_ESVEIKATA_ARRIVAL_CREATE)->first();
-        $this->assertNotNull($log);
-        $this->assertFalse($log->success);
-        $this->assertSame(EspbiPin::WRONG, $log->context['error']);
-        $this->assertStringNotContainsString('1111', (string) json_encode($log->context));
-    }
-
-    public function test_a_doctor_without_a_pin_cannot_create_an_arrival(): void
-    {
-        [$admin, $visit] = $this->visit(null, '1152960501');
-        $visit->doctor->espbi_pin = null;
-        $visit->doctor->save();
-        $this->actingAs($admin);
-
-        $arrival = $this->createMock(ArrivalService::class);
-        $arrival->expects($this->never())->method('create');
-        $this->app->instance(ArrivalService::class, $arrival);
-
-        Livewire::test(Calendar::class)
-            ->mountAction('editVisit', ['visit' => $visit->id])
-            ->set('mountedActions.0.data.espbi_personal_code_arrival', '39001010000')
-            ->set('mountedActions.0.data.espbi_pin', '0000')
-            ->callFormComponentAction('espbiArrivalActions', 'createEspbiArrival', [], [], 'mountedActionSchema0');
-
-        $this->assertNull($visit->refresh()->espbi_arrived_at);
-
-        $log = Log::query()->where('action', Log::ACTION_ESVEIKATA_ARRIVAL_CREATE)->first();
-        $this->assertNotNull($log);
-        $this->assertSame(EspbiPin::ABSENT, $log->context['error']);
-    }
-
-    public function test_five_wrong_pins_lock_the_arrival_even_when_the_next_pin_is_right(): void
-    {
-        [$admin, $visit] = $this->visit(null, '1152960501');
-        $this->actingAs($admin);
-        $doctor = $visit->doctor;
-        $pins = app(EspbiPin::class);
-
-        for ($attempt = 0; $attempt < 4; $attempt++) {
-            try {
-                $pins->check($doctor, '1111');
-                $this->fail('Neteisingas PIN turi būti atmestas.');
-            } catch (RuntimeException $exception) {
-                $this->assertSame(EspbiPin::WRONG, $exception->getMessage());
-            }
-        }
-
-        try {
-            $pins->check($doctor, '1111');
-            $this->fail('Penktas bandymas turi užrakinti.');
-        } catch (RuntimeException $exception) {
-            $this->assertSame(EspbiPin::LOCKED, $exception->getMessage());
-        }
-
-        $arrival = $this->createMock(ArrivalService::class);
-        $arrival->expects($this->never())->method('create');
-        $this->app->instance(ArrivalService::class, $arrival);
-
-        Livewire::test(Calendar::class)
-            ->mountAction('editVisit', ['visit' => $visit->id])
-            ->set('mountedActions.0.data.espbi_personal_code_arrival', '39001010000')
-            ->set('mountedActions.0.data.espbi_pin', '0000')
-            ->callFormComponentAction('espbiArrivalActions', 'createEspbiArrival', [], [], 'mountedActionSchema0')
-            ->assertSchemaStateSet(['espbi_pin' => null]);
-
-        $this->assertNull($visit->refresh()->espbi_arrived_at);
-
-        $log = Log::query()->where('action', Log::ACTION_ESVEIKATA_ARRIVAL_CREATE)->first();
-        $this->assertNotNull($log);
-        $this->assertSame(EspbiPin::LOCKED, $log->context['error']);
-        $this->assertStringNotContainsString('0000', (string) json_encode($log->context));
-
-        Carbon::setTestNow(now()->addMinutes(16));
-
-        try {
-            $pins->check($doctor->refresh(), '0000');
-        } finally {
-            Carbon::setTestNow();
-        }
+        Livewire::test(UnsignedDocuments::class)
+            ->assertSee('Atvykimas')
+            ->assertCanSeeTableRecords([$row])
+            ->assertTableActionHidden('sign', $row)
+            ->assertTableActionVisible('send', $row);
     }
 
     public function test_an_existing_arrival_is_not_sent_again(): void
@@ -308,7 +184,7 @@ class EspbiArrivalTest extends TestCase
         Livewire::test(Calendar::class)
             ->mountAction('editVisit', ['visit' => $visit->id])
             ->assertMountedActionModalSee('Sukurta 2026-11-21 09:00')
-            ->assertMountedActionModalDontSee('Kurti atvykimą ESPBI')
+            ->assertMountedActionModalDontSee('Paruošti atvykimą')
             ->assertMountedActionModalDontSee('Pagalbos tipas');
 
         $visit->refresh();
@@ -347,7 +223,7 @@ XML;
         Livewire::test(Calendar::class)
             ->mountAction('editVisit', ['visit' => $visit->id])
             ->assertMountedActionModalSee('Peržiūrėti')
-            ->assertMountedActionModalDontSee('Kurti atvykimą ESPBI')
+            ->assertMountedActionModalDontSee('Paruošti atvykimą')
             ->callFormComponentAction('espbiArrivalPreview', 'previewEspbiArrival', [], [], 'mountedActionSchema0')
             ->assertMountedActionModalSee('Būsena: Vyksta')
             ->assertMountedActionModalSee('Klasė: Ambulatorinis apsilankymas')
@@ -366,6 +242,105 @@ XML;
         $this->assertSame('99', $log->context['espbi_id']);
         $this->assertStringNotContainsString('39001010000', json_encode($log->context));
         $this->assertStringNotContainsString('Planinė pagalba', json_encode($log->context));
+    }
+
+    public function test_saving_a_description_prepares_the_arrival_without_sending_it(): void
+    {
+        [$admin, $visit] = $this->visit(null, '1152960501');
+        $this->actingAs($admin);
+        $arrival = $this->createMock(ArrivalService::class);
+        $arrival->expects($this->never())->method('create');
+        $this->app->instance(ArrivalService::class, $arrival);
+
+        Livewire::test(Calendar::class)
+            ->mountAction('editVisit', ['visit' => $visit->id])
+            ->assertMountedActionModalSee('Išsaugojus atvykimas paruošiamas eilėje')
+            ->fillForm([
+                'e025_complaint' => 'Skauda dantį',
+                'e025_anamnesis' => 'Skausmas nuo vakar',
+                'e025_objective' => 'Kariesas 36',
+                'e025_treatment' => 'Plomba',
+                'e025_recommendations' => 'Kontrolė po metų',
+            ])
+            ->callMountedAction();
+
+        $visit->refresh();
+
+        $this->assertSame('Skauda dantį', $visit->e025_complaint);
+        $this->assertNotNull($visit->arrival_prepared_at);
+        $this->assertSame('planned', $visit->arrival_help_type);
+        $this->assertNull($visit->espbi_arrived_at);
+        $this->assertNull($visit->customer->personal_code);
+    }
+
+    public function test_saving_a_diagnosis_prepares_the_arrival_without_sending_it(): void
+    {
+        [$admin, $visit] = $this->visit(null, '1152960501');
+        $this->actingAs($admin);
+        $arrival = $this->createMock(ArrivalService::class);
+        $arrival->expects($this->never())->method('create');
+        $this->app->instance(ArrivalService::class, $arrival);
+
+        Livewire::test(Calendar::class)
+            ->mountAction('editVisit', ['visit' => $visit->id])
+            ->fillForm([
+                'diagnosis_code' => 'K02.1',
+                'diagnosis_type' => 'primary',
+                'diagnosis_status' => '55561003',
+                'diagnosis_verification' => 'confirmed',
+            ])
+            ->callMountedAction();
+
+        $visit->refresh();
+
+        $this->assertSame('K02.1', $visit->diagnosis_code);
+        $this->assertNotNull($visit->arrival_prepared_at);
+        $this->assertNull($visit->espbi_arrived_at);
+    }
+
+    public function test_saving_a_description_from_the_visit_page_prepares_the_arrival(): void
+    {
+        [$admin, $visit] = $this->visit(null, '1152960501');
+        $this->actingAs($admin);
+        $arrival = $this->createMock(ArrivalService::class);
+        $arrival->expects($this->never())->method('create');
+        $this->app->instance(ArrivalService::class, $arrival);
+
+        Livewire::test(EditVisit::class, ['record' => $visit->id])
+            ->fillForm([
+                'e025_complaint' => 'Skauda dantį',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $visit->refresh();
+
+        $this->assertSame('Skauda dantį', $visit->e025_complaint);
+        $this->assertNotNull($visit->arrival_prepared_at);
+        $this->assertNull($visit->espbi_arrived_at);
+    }
+
+    public function test_saving_a_referral_does_not_prepare_the_arrival(): void
+    {
+        [$admin, $visit] = $this->visit(null, '1152960501');
+        $this->actingAs($admin);
+        $arrival = $this->createMock(ArrivalService::class);
+        $arrival->expects($this->never())->method('create');
+        $this->app->instance(ArrivalService::class, $arrival);
+
+        Livewire::test(Calendar::class)
+            ->mountAction('editVisit', ['visit' => $visit->id])
+            ->fillForm([
+                'referral_type' => '226101',
+                'referral_note' => 'Konsultacija dėl 36 danties',
+            ])
+            ->callMountedAction();
+
+        $visit->refresh();
+
+        $this->assertSame('Konsultacija dėl 36 danties', $visit->referral_note);
+        $this->assertNull($visit->arrival_prepared_at);
+        $this->assertNull($visit->espbi_arrived_at);
     }
 
     public function test_e025_text_is_saved_with_the_visit(): void
@@ -584,16 +559,6 @@ XML;
         $arrival->create('39001010000', '1152960501', 'planned', 'ambulatory', 'by_paper_order');
     }
 
-    private function mockArrival(): void
-    {
-        $arrival = $this->createMock(ArrivalService::class);
-        $arrival->expects($this->once())
-            ->method('create')
-            ->with('39001010000', '1152960501', 'planned', 'ambulatory', '', '', '')
-            ->willReturn(new EspbiResponse(201, "Location: Encounter/99/_history/1\r\n", ''));
-        $this->app->instance(ArrivalService::class, $arrival);
-    }
-
     /**
      * @return array{0: User, 1: Visit}
      */
@@ -603,7 +568,6 @@ XML;
         $doctor = User::factory()->create([
             'roles' => [UserRole::Doctor],
             'espbi_practitioner_id' => $practitionerId,
-            'espbi_pin' => '0000',
         ]);
         $cabinet = User::factory()->create(['roles' => [UserRole::Room]]);
         $customer = Customer::query()->create([

@@ -22,7 +22,7 @@ class CreateUser extends CreateRecord
      */
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        return UserResource::pinForSave($data);
+        return UserResource::espbiForSave($data);
     }
 
     protected function getCreateAnotherFormAction(): Action

@@ -266,6 +266,14 @@ class UnsignedDocumentsTest extends TestCase
             $own->id.'-e025',
             $own->id.'-diagnosis',
         ], $page->get('selectedTableRecords'));
+
+        $foreign = Visit::query()->where('customer_id', $other->id)->first();
+        $page->set('personalCodes.'.$other->id, '10000000002');
+        $this->assertEqualsCanonicalizing([
+            $own->id.'-e025',
+            $own->id.'-diagnosis',
+            $foreign->id.'-referral',
+        ], $page->get('selectedTableRecords'));
         $this->assertSame([], EspbiPersonalCode::customerCodes());
 
         $this->mock(SignVisitDocuments::class, function ($mock) use ($own): void {

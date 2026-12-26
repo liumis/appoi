@@ -22,7 +22,7 @@ class EspbiE025
             ...EspbiDocuments::untilSigned('e025', [
                 Placeholder::make('e025_hint')
                     ->hiddenLabel()
-                    ->content('Privalomi nusiskundimai, anamnezė, būklės įvertinimas, taikytas gydymas ir rekomendacijos. Planas, tyrimai ir pastabos neprivalomi.')
+                    ->content('Privalomi nusiskundimai, anamnezė, būklės įvertinimas, taikytas gydymas ir rekomendacijos. Planas, tyrimai ir pastabos neprivalomi. Išsaugojus atvykimas paruošiamas eilėje, jei jo dar nėra.')
                     ->dehydrated(false)
                     ->columnSpanFull(),
 

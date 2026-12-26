@@ -44,7 +44,7 @@ class UnsignedDocuments
     {
         $union = null;
 
-        foreach (array_keys(EspbiDocuments::LABELS) as $document) {
+        foreach (array_keys(self::labels()) as $document) {
             $part = self::query()
                 ->select('visits.*')
                 ->selectRaw("'{$document}' as document")
@@ -56,9 +56,22 @@ class UnsignedDocuments
         return Visit::query()->fromSub($union, 'visits');
     }
 
+    /**
+     * @return array<string, string>
+     */
+    public static function labels(): array
+    {
+        return [
+            'arrival' => 'Atvykimas',
+            ...EspbiDocuments::LABELS,
+        ];
+    }
+
     public static function count(): int
     {
         $expressions = [];
+
+        $expressions[] = 'case when espbi_arrived_at is null and arrival_prepared_at is not null then 1 else 0 end';
 
         foreach (array_keys(EspbiDocuments::LABELS) as $document) {
             $content = collect(EspbiDocuments::columns($document))
@@ -81,7 +94,7 @@ class UnsignedDocuments
     public static function whereUnsigned(Builder $query): void
     {
         $query->where(function (Builder $query): void {
-            foreach (array_keys(EspbiDocuments::LABELS) as $document) {
+            foreach (array_keys(self::labels()) as $document) {
                 $query->orWhere(fn (Builder $query) => self::whereDocument($query, $document));
             }
         });
@@ -92,6 +105,12 @@ class UnsignedDocuments
      */
     public static function whereDocument(Builder $query, string $document): void
     {
+        if ($document === 'arrival') {
+            $query->whereNull('espbi_arrived_at')->whereNotNull('arrival_prepared_at');
+
+            return;
+        }
+
         $query->whereNull($document.'_signed_at')
             ->where(function (Builder $query) use ($document): void {
                 foreach (EspbiDocuments::columns($document) as $column) {

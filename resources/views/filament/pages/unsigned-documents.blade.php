@@ -4,6 +4,21 @@
 
 @script
     <script>
+        window.appoiSelectUnsignedRows = (keys) => {
+            const apply = () => {
+                const table = document.querySelector('.fi-ta')
+
+                if (! table || ! window.Alpine || ! Array.isArray(keys)) {
+                    return
+                }
+
+                window.Alpine.$data(table).selectRecords(keys.map(String))
+            }
+
+            apply()
+            requestAnimationFrame(apply)
+        }
+
         if (! window.appoiClearUnsignedPersonalCodes) {
             window.appoiClearUnsignedPersonalCodes = true
 

@@ -7,6 +7,7 @@ use App\Filament\Forms\TemplateSave;
 use App\Filament\Forms\VisitServices;
 use App\Filament\Resources\Visits\VisitResource;
 use App\Models\Visit;
+use App\Services\Espbi\PrepareVisitArrival;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Contracts\Support\Htmlable;
@@ -55,6 +56,28 @@ class EditVisit extends EditRecord
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $record = $this->getRecord();
+
+        if ($record instanceof Visit) {
+            $data = [
+                ...$data,
+                ...PrepareVisitArrival::formState($record),
+            ];
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
     protected function mutateFormDataBeforeSave(array $data): array
     {
         $this->patientReminder = PatientReminder::pull($data);
@@ -74,5 +97,10 @@ class EditVisit extends EditRecord
         VisitServices::save($this->record, $this->visitServices);
         TemplateSave::announce($this->savedTemplates);
         TemplateSave::clear($this);
+
+        $state = $this->form->getRawState();
+        $state = is_array($state) ? $state : $state->toArray();
+        app(PrepareVisitArrival::class)->storeChoices($this->record, $state);
+        app(PrepareVisitArrival::class)->afterClinicalSave($this->record, $state);
     }
 }

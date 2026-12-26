@@ -45,6 +45,8 @@ class Log extends Model
 
     public const ACTION_ESVEIKATA_ARRIVAL_CREATE = 'esveikata_send_encounter';
 
+    public const ACTION_ESVEIKATA_ARRIVAL_CODE = 'esveikata_arrival_code';
+
     public const ACTION_ESVEIKATA_DOCUMENT_SEND = 'esveikata_send_document';
 
     public const ACTION_ESVEIKATA_DOCUMENT_SIGN = 'esveikata_sign_document';

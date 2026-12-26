@@ -189,6 +189,12 @@ class LogResource extends Resource
                 : '2FA';
         }
 
+        if ($action === Log::ACTION_ESVEIKATA_ARRIVAL_CODE) {
+            return ($record?->context['type'] ?? null) === 'request'
+                ? 'Atvykimo kodo prašymas'
+                : 'Atvykimo kodas';
+        }
+
         if ($action === Log::ACTION_IP_BLOCKED) {
             return 'IP užblokuotas';
         }

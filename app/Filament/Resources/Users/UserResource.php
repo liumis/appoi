@@ -165,44 +165,6 @@ class UserResource extends Resource
                     ->rules(['nullable', 'regex:/^\d+$/'])
                     ->helperText('Įdarbinimo numeris. Reikalingas atvykimui ESPBI.'),
 
-                TextInput::make('espbi_pin')
-                    ->label('ESPBI PIN')
-                    ->password()
-                    ->revealable()
-                    ->visible(fn (Get $get): bool => CompanySetting::espbiEnabled() && static::includesDoctor($get('roles')))
-                    ->dehydrated(function (Get $get): bool {
-                        if (! CompanySetting::espbiEnabled()) {
-                            return false;
-                        }
-
-                        if (! static::includesDoctor($get('roles'))) {
-                            return true;
-                        }
-
-                        return filled($get('espbi_pin'));
-                    })
-                    ->dehydrateStateUsing(function (?string $state, Get $get): ?string {
-                        if (! static::includesDoctor($get('roles')) || blank($state)) {
-                            return null;
-                        }
-
-                        return $state;
-                    })
-                    ->rules([
-                        fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
-                            if (blank($value)) {
-                                return;
-                            }
-
-                            if (preg_match('/^\d{4,6}$/', (string) $value) !== 1) {
-                                $fail('ESPBI PIN sudaro 4–6 skaitmenis.');
-                            }
-                        },
-                    ])
-                    ->helperText(fn (string $operation): string => $operation === 'edit'
-                        ? '4–6 skaitmenys. Palikite tuščią, jei nekeičiate. Saugomas užkoduotas ir vėliau neberodomas.'
-                        : '4–6 skaitmenys. Reikalingas atvykimui ESPBI. Saugomas užkoduotas.'),
-
                 ColorPicker::make('color')
                     ->label('Spalva')
                     ->hex(),
@@ -463,17 +425,10 @@ class UserResource extends Resource
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    public static function pinForSave(array $data): array
+    public static function espbiForSave(array $data): array
     {
         if (! static::includesDoctor($data['roles'] ?? [])) {
-            $data['espbi_pin'] = null;
             $data['espbi_enabled'] = false;
-
-            return $data;
-        }
-
-        if (! filled($data['espbi_pin'] ?? null)) {
-            unset($data['espbi_pin']);
         }
 
         return $data;

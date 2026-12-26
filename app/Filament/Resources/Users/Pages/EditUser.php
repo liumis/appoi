@@ -21,7 +21,7 @@ class EditUser extends EditRecord
      */
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        unset($data['password'], $data['espbi_pin']);
+        unset($data['password']);
 
         return $data;
     }
@@ -36,6 +36,6 @@ class EditUser extends EditRecord
             unset($data['password']);
         }
 
-        return UserResource::pinForSave($data);
+        return UserResource::espbiForSave($data);
     }
 }

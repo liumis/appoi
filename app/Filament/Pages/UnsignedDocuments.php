@@ -6,6 +6,8 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Filament\Actions\SignUnsignedDocument;
 use App\Filament\Concerns\AuthorizesArea;
+use App\Filament\Forms\EspbiArrival;
+use App\Filament\Forms\EspbiArrivalCode;
 use App\Filament\Forms\EspbiDiagnosis;
 use App\Filament\Forms\EspbiE025;
 use App\Filament\Forms\EspbiPersonalCode;
@@ -15,8 +17,10 @@ use App\Filament\Forms\TemplateSave;
 use App\Models\Customer;
 use App\Models\User;
 use App\Models\Visit;
+use App\Services\Espbi\CreateVisitArrival;
 use App\Services\Espbi\DocumentReadiness;
 use App\Services\Espbi\EspbiDocuments;
+use App\Services\Espbi\PrepareVisitArrival;
 use App\Services\Espbi\SignVisitDocuments;
 use App\Support\PanelAccess;
 use App\Support\UnsignedDocuments as UnsignedDocumentQuery;
@@ -45,6 +49,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Js;
 use LogicException;
 use Throwable;
 
@@ -93,24 +98,49 @@ class UnsignedDocuments extends Page implements HasTable
         $this->personalCodes = [];
     }
 
-    public function updatedPersonalCodes(mixed $value, string $key): void
+    public function updatedPersonalCodes(mixed $value, ?string $key = null): void
     {
+        if ($key === null) {
+            foreach (array_keys($this->personalCodes) as $customerId) {
+                $this->rememberPersonalCode((string) $customerId);
+            }
+
+            $this->syncSelectedDocuments();
+
+            return;
+        }
+
+        $this->rememberPersonalCode($key);
+        $this->syncSelectedDocuments();
+    }
+
+    private function rememberPersonalCode(string $key): void
+    {
+        $value = $this->personalCodes[$key] ?? '';
         $digits = substr(preg_replace('/\D+/', '', (string) $value) ?? '', 0, 11);
 
         if ($digits !== (string) $value) {
             $this->personalCodes[$key] = $digits;
         }
-
-        if (preg_match('/^\d{11}$/', $digits) === 1) {
-            $this->selectCustomerDocuments((int) $key);
-        }
     }
 
-    private function selectCustomerDocuments(int $customerId): void
+    private function syncSelectedDocuments(): void
     {
+        $customerIds = [];
+
+        foreach ($this->personalCodes as $customerId => $code) {
+            if (preg_match('/^\d{11}$/', (string) $code) === 1) {
+                $customerIds[] = (int) $customerId;
+            }
+        }
+
+        if ($customerIds === []) {
+            return;
+        }
+
         $query = clone ($this->getFilteredTableQuery() ?? $this->getTable()->getQuery());
         $keys = $query
-            ->where('visits.customer_id', $customerId)
+            ->whereIn('visits.customer_id', $customerIds)
             ->get()
             ->map(fn (Visit $record): string => $this->getTableRecordKey($record))
             ->all();
@@ -119,6 +149,10 @@ class UnsignedDocuments extends Page implements HasTable
             ...array_map(strval(...), $this->selectedTableRecords),
             ...$keys,
         ]));
+
+        $this->js(
+            'window.appoiSelectUnsignedRows && window.appoiSelectUnsignedRows('.Js::from($this->selectedTableRecords).')'
+        );
     }
 
     public static function getNavigationBadge(): ?string
@@ -165,17 +199,56 @@ class UnsignedDocuments extends Page implements HasTable
 
                 TextColumn::make('document')
                     ->label('Dokumentas')
-                    ->formatStateUsing(fn (string $state): string => EspbiDocuments::LABELS[$state] ?? $state)
-                    ->tooltip(fn (Visit $record): ?string => DocumentReadiness::hint($record, (string) $record->getAttribute('document'))),
+                    ->formatStateUsing(fn (string $state): string => UnsignedDocumentQuery::labels()[$state] ?? $state)
+                    ->tooltip(fn (Visit $record): ?string => (string) $record->getAttribute('document') === 'arrival'
+                        ? 'Paruoštas, dar nenusiųstas'
+                        : DocumentReadiness::hint($record, (string) $record->getAttribute('document'))),
             ])
             ->filters($this->filters())
             ->filtersLayout(FiltersLayout::AboveContent)
             ->filtersFormColumns(3)
             ->deferFilters(false)
             ->recordActions([
+                $send = SignUnsignedDocument::make('send')
+                    ->label('Nusiųsti')
+                    ->icon('heroicon-o-paper-airplane')
+                    ->visible(fn (Visit $record): bool => (string) $record->getAttribute('document') === 'arrival')
+                    ->tooltip('Nusiųsti atvykimą')
+                    ->modal(fn (Visit $record): bool => ! $this->hasPersonalCode($record) || EspbiArrivalCode::needs($record))
+                    ->mountUsing(function (Visit $record): void {
+                        $this->requestArrivalCodes(collect([$record]));
+                    })
+                    ->schema(fn (Visit $record): array => $this->arrivalSchema($record, collect([$record])))
+                    ->modalHeading('Nusiųsti atvykimą')
+                    ->modalDescription('Atvykimas nusiunčiamas į ESPBI. Gydytojo kodas galioja šioje sesijoje iki 20:00 arba kitos dienos 8:00.')
+                    ->modalSubmitActionLabel('Nusiųsti')
+                    ->action(function (Visit $record, array $data): void {
+                        $personalCode = $this->personalCodeFor($record, $data);
+                        $this->keepPersonalCode($record, $personalCode);
+
+                        try {
+                            EspbiArrivalCode::confirm(collect([$record]), $data);
+                            app(CreateVisitArrival::class)->create($record, CreateVisitArrival::choices($record), $personalCode);
+                        } catch (Throwable $exception) {
+                            Notification::make()
+                                ->title($exception->getMessage())
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
+
+                        $this->forgetPersonalCode($record);
+
+                        Notification::make()
+                            ->title('Atvykimas nusiųstas.')
+                            ->success()
+                            ->send();
+                    }),
                 $sign = SignUnsignedDocument::make('sign')
                     ->label('Pasirašyti')
                     ->icon('heroicon-o-pencil-square')
+                    ->visible(fn (Visit $record): bool => (string) $record->getAttribute('document') !== 'arrival')
                     ->tooltip(fn (Visit $record): string => DocumentReadiness::hint($record, (string) $record->getAttribute('document'))
                         ?? 'Pasirašyti')
                     ->extraAttributes(fn (Visit $record): array => [
@@ -183,12 +256,17 @@ class UnsignedDocuments extends Page implements HasTable
                             ? 'unsigned-sign-ready'
                             : 'unsigned-sign-missing'),
                     ], merge: true)
-                    ->modal(fn (Visit $record): bool => ! $this->hasPersonalCode($record))
-                    ->schema([
-                        EspbiPersonalCode::field('espbi_personal_code_sign')->dehydrated(),
-                    ])
+                    ->modal(fn (Visit $record): bool => ! $this->hasPersonalCode($record) || EspbiArrivalCode::needs($record))
+                    ->mountUsing(function (Visit $record): void {
+                        $this->requestArrivalCodes(collect([$record]));
+                    })
+                    ->schema(fn (Visit $record): array => $this->arrivalSchema($record, collect([$record])))
                     ->modalHeading(fn (Visit $record): string => 'Pasirašyti: '.(EspbiDocuments::LABELS[(string) $record->getAttribute('document')] ?? ''))
                     ->modalDescription(function (Visit $record): ?string {
+                        if (EspbiArrivalCode::needs($record)) {
+                            return 'Pirmiausia nusiunčiamas paruoštas atvykimas. Gydytojo kodas galioja šioje sesijoje iki 20:00 arba kitos dienos 8:00.';
+                        }
+
                         if (! in_array((string) $record->getAttribute('document'), EspbiDocuments::PACKAGE, true)) {
                             return null;
                         }
@@ -204,6 +282,7 @@ class UnsignedDocuments extends Page implements HasTable
                         $this->keepPersonalCode($record, $personalCode);
 
                         try {
+                            EspbiArrivalCode::confirm(collect([$record]), $data);
                             $url = app(SignVisitDocuments::class)->begin($record, [(string) $record->getAttribute('document')], [], $personalCode);
                         } catch (Throwable $exception) {
                             Notification::make()
@@ -223,7 +302,7 @@ class UnsignedDocuments extends Page implements HasTable
                     ->icon('heroicon-o-pencil')
                     ->tooltip('Redaguoti')
                     ->color('gray')
-                    ->modalHeading(fn (Visit $record): string => 'Redaguoti: '.(EspbiDocuments::LABELS[(string) $record->getAttribute('document')] ?? ''))
+                    ->modalHeading(fn (Visit $record): string => 'Redaguoti: '.(UnsignedDocumentQuery::labels()[(string) $record->getAttribute('document')] ?? ''))
                     ->modalDescription(function (Visit $record): ?string {
                         $name = $record->customer?->displayName() ?: '';
                         $when = $record->visit_starts?->timezone((string) config('app.timezone'))->format('Y-m-d H:i');
@@ -243,12 +322,18 @@ class UnsignedDocuments extends Page implements HasTable
                         $document = (string) $record->getAttribute('document');
                         $visit = Visit::query()->find($record->getKey());
 
-                        if (! $visit instanceof Visit || ! array_key_exists($document, EspbiDocuments::LABELS)) {
+                        if (! $visit instanceof Visit || ! array_key_exists($document, UnsignedDocumentQuery::labels())) {
                             return;
                         }
 
                         $templates = TemplateSave::pull($data);
-                        $visit->update(Arr::only($data, EspbiDocuments::columns($document)));
+
+                        if ($document === 'arrival') {
+                            app(PrepareVisitArrival::class)->prepare($visit, $data);
+                        } else {
+                            $visit->update(Arr::only($data, EspbiDocuments::columns($document)));
+                        }
+
                         TemplateSave::announce($templates);
 
                         Notification::make()
@@ -262,8 +347,12 @@ class UnsignedDocuments extends Page implements HasTable
                     ->tooltip('Atšaukti')
                     ->color('gray')
                     ->requiresConfirmation()
-                    ->modalHeading(fn (Visit $record): string => 'Atšaukti: '.(EspbiDocuments::LABELS[(string) $record->getAttribute('document')] ?? ''))
+                    ->modalHeading(fn (Visit $record): string => 'Atšaukti: '.(UnsignedDocumentQuery::labels()[(string) $record->getAttribute('document')] ?? ''))
                     ->modalDescription(function (Visit $record): string {
+                        if ((string) $record->getAttribute('document') === 'arrival') {
+                            return 'Atvykimo ruošinys iš vizito ištrinamas ir į ESPBI nesiunčiamas.';
+                        }
+
                         $package = in_array((string) $record->getAttribute('document'), EspbiDocuments::PACKAGE, true)
                             ? ' Aprašymas ir diagnozė atšaukiami kartu.'
                             : '';
@@ -283,8 +372,9 @@ class UnsignedDocuments extends Page implements HasTable
                     }),
             ])
             ->recordUrl(null)
-            ->tap(function () use ($edit, $sign, $cancel): void {
+            ->tap(function () use ($edit, $send, $sign, $cancel): void {
                 $edit->iconButton();
+                $send->iconButton();
                 $sign->iconButton();
                 $cancel->iconButton();
             })
@@ -302,13 +392,24 @@ class UnsignedDocuments extends Page implements HasTable
 
                         $record = $records->first();
 
-                        return $record instanceof Visit && ! $this->hasPersonalCode($record);
+                        return $record instanceof Visit && (
+                            ! $this->hasPersonalCode($record)
+                            || EspbiArrivalCode::doctors($this->arrivalVisits($records))->isNotEmpty()
+                        );
                     })
-                    ->schema([
-                        EspbiPersonalCode::field('espbi_personal_code_sign')->dehydrated(),
-                    ])
+                    ->mountUsing(function (): void {
+                        $this->requestArrivalCodes($this->arrivalVisits($this->getSelectedTableRecords()));
+                    })
+                    ->schema(function (): array {
+                        $records = $this->getSelectedTableRecords();
+                        $record = $records->first();
+
+                        return $record instanceof Visit
+                            ? $this->arrivalSchema($record, $this->arrivalVisits($records))
+                            : [];
+                    })
                     ->modalHeading('Pasirašyti pažymėtus dokumentus')
-                    ->modalDescription('Aprašymas ir diagnozė e.sveikatoje pasirašomi kartu. Keli to paties paciento vizitai pasirašomi paeiliui.')
+                    ->modalDescription('Paruoštas atvykimas nusiunčiamas pirmiausia. Aprašymas ir diagnozė e.sveikatoje pasirašomi kartu. Keli to paties paciento vizitai pasirašomi paeiliui.')
                     ->modalSubmitActionLabel('Pasirašyti')
                     ->modalSubmitAction(fn ($action) => $action
                         ->icon('heroicon-o-pencil-square')
@@ -329,18 +430,45 @@ class UnsignedDocuments extends Page implements HasTable
 
                         $personalCode = $this->personalCodeFor($records->first(), $data);
                         $this->keepPersonalCode($records->first(), $personalCode);
-
-                        $groups = $records->groupBy(fn (Visit $record): int => (int) $record->getKey());
-                        $pending = [];
-
-                        foreach ($groups->slice(1) as $visitId => $rows) {
-                            $pending[] = [
-                                'visit_id' => (int) $visitId,
-                                'documents' => $this->documentKeys($rows),
-                            ];
-                        }
+                        $arrivals = $records->filter(
+                            fn (Visit $record): bool => (string) $record->getAttribute('document') === 'arrival',
+                        );
+                        $documents = $records->filter(
+                            fn (Visit $record): bool => (string) $record->getAttribute('document') !== 'arrival',
+                        );
 
                         try {
+                            EspbiArrivalCode::confirm($this->arrivalVisits($records), $data);
+
+                            foreach ($arrivals as $arrival) {
+                                $visit = Visit::query()->find($arrival->getKey());
+
+                                if ($visit instanceof Visit && $visit->espbi_arrived_at === null) {
+                                    app(CreateVisitArrival::class)->create($visit, CreateVisitArrival::choices($visit), $personalCode);
+                                }
+                            }
+
+                            if ($documents->isEmpty()) {
+                                $this->forgetPersonalCode($records->first());
+
+                                Notification::make()
+                                    ->title('Atvykimas nusiųstas.')
+                                    ->success()
+                                    ->send();
+
+                                return;
+                            }
+
+                            $groups = $documents->groupBy(fn (Visit $record): int => (int) $record->getKey());
+                            $pending = [];
+
+                            foreach ($groups->slice(1) as $visitId => $rows) {
+                                $pending[] = [
+                                    'visit_id' => (int) $visitId,
+                                    'documents' => $this->documentKeys($rows),
+                                ];
+                            }
+
                             $url = app(SignVisitDocuments::class)->begin(
                                 $groups->first()->first(),
                                 $this->documentKeys($groups->first()),
@@ -403,7 +531,7 @@ class UnsignedDocuments extends Page implements HasTable
             return null;
         }
 
-        if (! array_key_exists($match[2], EspbiDocuments::LABELS)) {
+        if (! array_key_exists($match[2], UnsignedDocumentQuery::labels())) {
             return null;
         }
 
@@ -451,9 +579,17 @@ class UnsignedDocuments extends Page implements HasTable
             ->each(function (Collection $rows): void {
                 $visit = Visit::query()->find($rows->first()->getKey());
 
-                if ($visit instanceof Visit) {
-                    EspbiDocuments::discard($visit, $this->documentKeys($rows));
+                if (! $visit instanceof Visit) {
+                    return;
                 }
+
+                $keys = $rows->map(fn (Visit $record): string => (string) $record->getAttribute('document'))->all();
+
+                if (in_array('arrival', $keys, true)) {
+                    app(PrepareVisitArrival::class)->discard($visit);
+                }
+
+                EspbiDocuments::discard($visit, $this->documentKeys($rows));
             });
     }
 
@@ -463,6 +599,7 @@ class UnsignedDocuments extends Page implements HasTable
     private function documentFields(string $document): array
     {
         return match ($document) {
+            'arrival' => EspbiArrival::draftFields(),
             'e025' => EspbiE025::fields(),
             'diagnosis' => EspbiDiagnosis::fields(),
             'referral' => EspbiReferral::fields(),
@@ -480,6 +617,10 @@ class UnsignedDocuments extends Page implements HasTable
         $visit = Visit::query()->find($record->getKey()) ?? $record;
         $state = [];
 
+        if ($document === 'arrival') {
+            return PrepareVisitArrival::formState($visit);
+        }
+
         foreach (EspbiDocuments::columns($document) as $column) {
             $value = $visit->getAttribute($column);
             $state[$column] = $value instanceof \DateTimeInterface ? $value->format('Y-m-d') : $value;
@@ -490,6 +631,53 @@ class UnsignedDocuments extends Page implements HasTable
         }
 
         return $state;
+    }
+
+    /**
+     * @param  Collection<int, Visit>  $visits
+     * @return list<\Filament\Forms\Components\Component|\Filament\Schemas\Components\Component>
+     */
+    private function arrivalSchema(Visit $record, Collection $visits): array
+    {
+        $fields = [];
+
+        if (! $this->hasPersonalCode($record)) {
+            $fields[] = EspbiPersonalCode::field('espbi_personal_code_sign')->dehydrated();
+        }
+
+        foreach (EspbiArrivalCode::doctors($visits) as $doctor) {
+            $fields[] = EspbiArrivalCode::field($doctor);
+        }
+
+        return $fields;
+    }
+
+    /**
+     * @param  Collection<int, Visit>  $records
+     * @return Collection<int, Visit>
+     */
+    private function arrivalVisits(Collection $records): Collection
+    {
+        return $records
+            ->map(fn (Visit $record): ?Visit => Visit::query()->with('doctor')->find($record->getKey()))
+            ->filter(fn (?Visit $visit): bool => $visit instanceof Visit)
+            ->unique('id')
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, Visit>  $visits
+     */
+    private function requestArrivalCodes(Collection $visits): void
+    {
+        try {
+            EspbiArrivalCode::request($visits);
+        } catch (Throwable $exception) {
+            Notification::make()
+                ->title($exception->getMessage())
+                ->danger()
+                ->send();
+        }
     }
 
     private function hasPersonalCode(Visit $record): bool
@@ -646,13 +834,13 @@ class UnsignedDocuments extends Page implements HasTable
 
             SelectFilter::make('document')
                 ->label('Dokumentas')
-                ->options(EspbiDocuments::LABELS)
+                ->options(UnsignedDocumentQuery::labels())
                 ->multiple()
                 ->native(false)
                 ->query(function (Builder $query, array $data): Builder {
                     $types = array_values(array_filter(
                         Arr::wrap($data['values'] ?? []),
-                        fn (mixed $type): bool => is_string($type) && array_key_exists($type, EspbiDocuments::LABELS),
+                        fn (mixed $type): bool => is_string($type) && array_key_exists($type, UnsignedDocumentQuery::labels()),
                     ));
 
                     return $query->when(
@@ -703,7 +891,7 @@ class UnsignedDocuments extends Page implements HasTable
                 continue;
             }
 
-            if (! array_key_exists($match[2], EspbiDocuments::LABELS)) {
+            if (! array_key_exists($match[2], UnsignedDocumentQuery::labels())) {
                 continue;
             }
 

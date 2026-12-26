@@ -2,12 +2,15 @@
 
 namespace App\Filament\Forms;
 
+use App\Models\User;
 use App\Models\Visit;
+use App\Services\Espbi\DoctorArrivalAuth;
 use App\Services\Espbi\EspbiDocuments;
 use App\Services\Espbi\SignVisitDocuments;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Component;
@@ -25,6 +28,41 @@ class EspbiSigning
     {
         return [
             EspbiPersonalCode::field('espbi_personal_code_sign'),
+
+            TextInput::make('espbi_arrival_code')
+                ->label('Gydytojo kodas')
+                ->helperText('Jei atvykimas dar nenusiųstas, kodas išsiunčiamas gydytojo el. paštu. Galioja 15 min.')
+                ->maxLength(6)
+                ->dehydrated(false)
+                ->visible(fn (?Visit $record): bool => $record instanceof Visit && EspbiArrivalCode::needs($record))
+                ->columnSpanFull(),
+
+            Actions::make([
+                Action::make('sendEspbiArrivalCode')
+                    ->label('Siųsti kodą gydytojui')
+                    ->cancelParentActions(false)
+                    ->visible(fn (?Visit $record): bool => $record instanceof Visit && EspbiArrivalCode::needs($record))
+                    ->action(function (Visit $record): void {
+                        try {
+                            EspbiArrivalCode::request([$record]);
+                        } catch (Throwable $exception) {
+                            Notification::make()
+                                ->title($exception->getMessage())
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->title('Kodas išsiųstas gydytojo el. paštu.')
+                            ->success()
+                            ->send();
+                    }),
+            ])
+                ->key('espbiArrivalCodeActions')
+                ->visible(fn (?Visit $record): bool => $record instanceof Visit && EspbiArrivalCode::needs($record))
+                ->columnSpanFull(),
 
             Placeholder::make('espbi_sign_hint')
                 ->hiddenLabel()
@@ -83,6 +121,8 @@ class EspbiSigning
                         }
 
                         try {
+                            self::confirmArrival($record, $others, (string) $get('espbi_arrival_code'));
+
                             if ($selected !== []) {
                                 $url = app(SignVisitDocuments::class)->begin($record, $selected, $others, $personalCode);
                             } else {
@@ -113,6 +153,46 @@ class EspbiSigning
                 ->visible(fn (?Visit $record): bool => self::pending($record) !== [])
                 ->columnSpanFull(),
         ];
+    }
+
+    /**
+     * @param  list<array{visit_id: int, documents: list<string>}>  $others
+     */
+    private static function confirmArrival(Visit $record, array $others, string $code): void
+    {
+        $visits = [$record];
+
+        foreach ($others as $other) {
+            $visit = Visit::query()
+                ->where('customer_id', $record->customer_id)
+                ->find($other['visit_id'] ?? 0);
+
+            if ($visit instanceof Visit) {
+                $visits[] = $visit;
+            }
+        }
+
+        $doctors = EspbiArrivalCode::doctors($visits);
+
+        if ($doctors->isEmpty()) {
+            return;
+        }
+
+        if ($doctors->count() > 1) {
+            throw new \RuntimeException('Kelių gydytojų atvykimus patvirtinkite nepasirašytų dokumentų eilėje.');
+        }
+
+        if (trim($code) === '') {
+            EspbiArrivalCode::request($visits);
+
+            throw new \RuntimeException('Gydytojui išsiųstas kodas. Įveskite jį ir pasirašykite dar kartą.');
+        }
+
+        $doctor = $doctors->first();
+
+        if ($doctor instanceof User) {
+            app(DoctorArrivalAuth::class)->confirm($doctor, $code);
+        }
     }
 
     /**
