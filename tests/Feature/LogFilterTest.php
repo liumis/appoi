@@ -48,4 +48,33 @@ class LogFilterTest extends TestCase
         $this->assertSame('gray', LogResource::actionColor(Log::ACTION_ESVEIKATA_ENCOUNTER_GET));
         $this->assertSame('warning', LogResource::actionColor(Log::ACTION_ESVEIKATA_ARRIVAL_CREATE));
     }
+
+    public function test_only_an_admin_can_delete_a_log_entry(): void
+    {
+        $admin = User::factory()->create(['roles' => [UserRole::Admin]]);
+        $manager = User::factory()->create(['roles' => [UserRole::Manager]]);
+        $doctor = User::factory()->create(['roles' => [UserRole::Doctor]]);
+        $log = Log::query()->create([
+            'user_id' => $doctor->id,
+            'username' => $doctor->username,
+            'action' => Log::ACTION_LOGIN,
+            'success' => true,
+            'ip' => '127.0.0.1',
+            'user_agent' => 'test',
+        ]);
+
+        $this->actingAs($manager);
+        Livewire::test(ListLogs::class)
+            ->assertCanSeeTableRecords([$log])
+            ->assertTableActionHidden('delete', $log);
+
+        $this->assertTrue(Log::query()->whereKey($log->id)->exists());
+
+        $this->actingAs($admin);
+        Livewire::test(ListLogs::class)
+            ->assertTableActionVisible('delete', $log)
+            ->callTableAction('delete', $log);
+
+        $this->assertFalse(Log::query()->whereKey($log->id)->exists());
+    }
 }

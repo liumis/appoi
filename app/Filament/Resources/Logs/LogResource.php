@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Espbi\EspbiDocuments;
 use App\Support\PanelAccess;
 use BackedEnum;
+use Filament\Actions\DeleteAction;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
@@ -19,6 +20,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 class LogResource extends Resource
@@ -156,7 +158,14 @@ class LogResource extends Resource
             ->filtersFormColumns(4)
             ->deferFilters(false)
             ->defaultSort('created_at', 'desc')
-            ->recordActions([])
+            ->recordActions([
+                DeleteAction::make()
+                    ->label('Ištrinti')
+                    ->modalHeading('Ištrinti žurnalo įrašą')
+                    ->modalDescription('Įrašas ištrinamas ir jo nebegalima atkurti.')
+                    ->modalSubmitActionLabel('Ištrinti')
+                    ->visible(fn (): bool => self::viewerIsAdmin()),
+            ])
             ->toolbarActions([]);
     }
 
@@ -175,6 +184,16 @@ class LogResource extends Resource
     public static function canCreate(): bool
     {
         return false;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return self::viewerIsAdmin();
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return self::viewerIsAdmin();
     }
 
     public static function actionLabel(string $action, ?Log $record = null): string
