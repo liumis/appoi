@@ -136,6 +136,40 @@ class EsveikataDoctorsTest extends TestCase
         $this->assertSame('Admin, Agnė Markevičienė', $people[0]['local']);
     }
 
+    public function test_list_retries_with_another_saved_number_when_the_first_belongs_to_another_organization(): void
+    {
+        $admin = User::factory()->create([
+            'roles' => [UserRole::Admin],
+            'espbi_practitioner_id' => '1152960501',
+        ]);
+        User::factory()->create([
+            'roles' => [UserRole::Doctor],
+            'espbi_practitioner_id' => '5151885661',
+        ]);
+        $this->actingAs($admin);
+
+        $client = $this->createMock(EspbiClient::class);
+        $client->method('departmentId')->willReturn('1000101345');
+        $client->expects($this->exactly(2))
+            ->method('get')
+            ->willReturnCallback(function (string $path, string $requestorId): EspbiResponse {
+                if ($requestorId === '1152960501') {
+                    return new EspbiResponse(400, '', '<display value="Bandote gudrauti! (pvz., nesutampa nurodyto specialisto atstovaujama įstaiga su siunčiamoje užklausoje nurodyta įstaiga.)"/>', '');
+                }
+
+                $this->assertSame('5151885661', $requestorId);
+
+                return new EspbiResponse(200, '', $this->bundle([
+                    ['id' => '5151885661', 'given' => 'Agnė', 'family' => 'Markevičienė', 'qualification' => 'Gydytojas odontologas'],
+                ]), '');
+            });
+
+        $people = (new EsveikataDoctors($client))->list();
+
+        $this->assertCount(1, $people);
+        $this->assertSame('5151885661', $people[0]['id']);
+    }
+
     /**
      * @param  list<array{id: string, given: string, family: string, qualification: string}>  $people
      */
